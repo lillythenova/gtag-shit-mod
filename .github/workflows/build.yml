@@ -14,7 +14,7 @@ permissions:
 jobs:
   build:
     # The runner must have Gorilla Tag, BepInEx 5, and Utilla installed.
-    # Keep game and mod dependency DLLs on the runner; don't commit them here.
+    # Game and mod dependency DLLs stay on the runner and are not bundled.
     runs-on: [self-hosted, linux, x64]
 
     steps:
@@ -32,18 +32,10 @@ jobs:
           chmod +x ./build.sh
           ./build.sh
 
-      - name: Package release files
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          mkdir -p release
-          cp bin/Release/ShitBucketMod.dll release/
-          cd release
-          zip ShitBucketMod.zip ShitBucketMod.dll
-
-      - name: Upload build artifact
+      - name: Upload DLL artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ShitBucketMod
+          name: ShitBucketMod.dll
           path: bin/Release/ShitBucketMod.dll
           if-no-files-found: error
 
@@ -51,6 +43,4 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            bin/Release/ShitBucketMod.dll
-            release/ShitBucketMod.zip
+          files: bin/Release/ShitBucketMod.dll
