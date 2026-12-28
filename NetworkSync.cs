@@ -8,11 +8,11 @@ using UnityEngine;
 namespace ShitBucketMod
 {
     /// <summary>
-    /// Ban-safe Photon multiplayer networking for ShitBucketMod:
+    /// Ban-safe Photon multiplayer networking for GTag Shit Mod:
     /// 1. STRICTLY Modded Lobbies ONLY — sends ZERO packets in public/vanilla rooms or offline!
     /// 2. NEVER touches Gorilla Tag RPCs, VRRig networked state, or Player CustomProperties.
     /// 3. Uses an unused private event code (169) with magic header 0x53424D32 ("SBM2") + EventCaching.DoNotCache.
-    /// 4. Peer-targeted delivery (TargetActors = known ShitBucketMod users only) — sends ZERO gameplay packets
+    /// 4. Peer-targeted delivery (TargetActors = known GTag Shit Mod users only) — sends ZERO gameplay packets
     ///    if nobody else in the modded room has the mod!
     /// 5. Strict token-bucket rate limiter (max 8 events/sec) so Photon rate limits can never be exceeded.
     /// </summary>
@@ -132,7 +132,7 @@ namespace ShitBucketMod
             _nextAutoDiscoveryTime = Time.time + 1.5f;
             _nextRoomActorScanTime = Time.time + 1.2f;
 
-            // Record initial room actors and send 1 tiny hello ping so any ShitBucketMod users in this modded lobby discover us
+            // Record initial room actors and send 1 tiny hello ping so GTag Shit Mod users in this modded lobby discover us
             if (PhotonNetwork.CurrentRoom != null && PhotonNetwork.CurrentRoom.Players != null)
             {
                 int myActor = PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.ActorNumber : -1;
@@ -474,12 +474,12 @@ namespace ShitBucketMod
                 int sender = photonEvent.Sender;
                 if (sender <= 0) return;
 
-                // Any valid ShitBucketMod packet registers the sender as a confirmed mod peer
+                // Any valid GTag Shit Mod packet registers the sender as a confirmed mod peer
                 if (_modPeers.Add(sender))
                 {
                     _peerCacheDirty = true;
                     if (Plugin.Log != null)
-                        Plugin.Log.LogInfo($"[NetworkSync] Discovered ShitBucketMod peer #{sender} (total peers: {_modPeers.Count}).");
+                        Plugin.Log.LogInfo($"[NetworkSync] Discovered GTag Shit Mod peer #{sender} (total peers: {_modPeers.Count}).");
                 }
 
                 byte op = Convert.ToByte(data[1]);
