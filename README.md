@@ -1,6 +1,8 @@
 # GTag Shit Mod
 
-A BepInEx 5 mod for Gorilla Tag.
+# ai disclosure 
+
+
 
 ## Latest release
 
