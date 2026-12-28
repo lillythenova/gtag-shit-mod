@@ -50,14 +50,27 @@ namespace ShitBucketMod
         private int _autoDiscoveryAttempts;
         private float _nextRoomActorScanTime;
 
-        // Token-bucket rate limiter: max 8 packets/sec, burst 10
-        private float _sendTokens = 8f;
-        private const float TokensPerSecond = 8f;
-        private const float MaxTokens = 10f;
+        // Token-bucket rate limiter: max 16 packets/sec, burst 20 (well below Photon's 50/sec ceiling; reserves 4 tokens for critical hold/throw/impact ops)
+        private float _sendTokens = 16f;
+        private const float TokensPerSecond = 16f;
+        private const float MaxTokens = 20f;
+        private const float StreamReserveTokens = 4f;
 
-        // Delayed full-state sync queue when joining/welcoming a new mod peer
+        // Delayed full-state sync queue when joining/welcoming a new mod peer or pacing critical events
         private readonly Queue<Action> _syncQueue = new Queue<Action>();
         private float _nextQueuedSendTime;
+
+        // Coalesced latest hold state so release (isHolding=false) can NEVER be dropped by rate limiting!
+        private bool _hasPendingHoldL;
+        private bool _pendingHoldLState;
+        private float _pendingHoldLScale;
+        private bool _hasPendingHoldR;
+        private bool _pendingHoldRState;
+        private float _pendingHoldRScale;
+
+        // Coalesced hand-clean packets so cleaned hands never stay stuck dirty on remote screens
+        private bool _hasPendingHandCleanL;
+        private bool _hasPendingHandCleanR;
 
         public int ConnectedModPeerCount => _modPeers.Count;
 
@@ -105,10 +118,35 @@ namespace ShitBucketMod
                 }
             }
 
-            // Pace queued state sync bursts smoothly (~5/sec)
+            // Flush coalesced hold-state & hand-clean packets first so friends never see stuck poop in your hand!
+            if (inModdedNow && _modPeers.Count > 0)
+            {
+                if (_hasPendingHoldL && _sendTokens >= 1f)
+                {
+                    _hasPendingHoldL = false;
+                    SendToPeers(new object[] { MagicHeader, OpHoldState, true, _pendingHoldLState, _pendingHoldLScale }, reliable: true);
+                }
+                if (_hasPendingHoldR && _sendTokens >= 1f)
+                {
+                    _hasPendingHoldR = false;
+                    SendToPeers(new object[] { MagicHeader, OpHoldState, false, _pendingHoldRState, _pendingHoldRScale }, reliable: true);
+                }
+                if (_hasPendingHandCleanL && _sendTokens >= 1f)
+                {
+                    _hasPendingHandCleanL = false;
+                    SendToPeers(new object[] { MagicHeader, OpHandStain, true, 0f }, reliable: true);
+                }
+                if (_hasPendingHandCleanR && _sendTokens >= 1f)
+                {
+                    _hasPendingHandCleanR = false;
+                    SendToPeers(new object[] { MagicHeader, OpHandStain, false, 0f }, reliable: true);
+                }
+            }
+
+            // Pace queued state sync bursts smoothly (~10/sec)
             if (inModdedNow && _syncQueue.Count > 0 && Time.time >= _nextQueuedSendTime && _sendTokens >= 1f)
             {
-                _nextQueuedSendTime = Time.time + 0.18f;
+                _nextQueuedSendTime = Time.time + 0.10f;
                 Action sendAction = _syncQueue.Dequeue();
                 try { sendAction?.Invoke(); } catch (Exception) { }
             }
@@ -120,6 +158,10 @@ namespace ShitBucketMod
             _knownRoomActors.Clear();
             _peerCacheDirty = true;
             _syncQueue.Clear();
+            _hasPendingHoldL = false;
+            _hasPendingHoldR = false;
+            _hasPendingHandCleanL = false;
+            _hasPendingHandCleanR = false;
             _autoDiscoveryAttempts = 0;
             _nextAutoDiscoveryTime = Time.time + 1.5f;
             _nextRoomActorScanTime = Time.time + 1.2f;
@@ -142,6 +184,10 @@ namespace ShitBucketMod
             _knownRoomActors.Clear();
             _peerCacheDirty = true;
             _syncQueue.Clear();
+            _hasPendingHoldL = false;
+            _hasPendingHoldR = false;
+            _hasPendingHandCleanL = false;
+            _hasPendingHandCleanR = false;
             _autoDiscoveryAttempts = 0;
             if (HandGrabController.Instance != null) HandGrabController.Instance.ClearAllRemoteHeld();
             if (HandStainController.Instance != null) HandStainController.Instance.ClearAllRemoteHands();
@@ -188,8 +234,7 @@ namespace ShitBucketMod
                     }
                     if (HandStainController.Instance != null)
                     {
-                        HandStainController.Instance.SetRemoteHandStain(actor, true, 0f);
-                        HandStainController.Instance.SetRemoteHandStain(actor, false, 0f);
+                        HandStainController.Instance.RemoveRemotePlayer(actor);
                     }
                 }
                 _peerCacheDirty = true;
@@ -206,12 +251,18 @@ namespace ShitBucketMod
                 && PhotonNetwork.NetworkingClient != null;
         }
 
-        private bool CanSendToPeers()
+        private bool CanSendToPeers(bool isStreaming = false)
         {
             if (!IsSafeModdedRoomReady()) return false;
             if (_modPeers.Count == 0) return false;
-            if (_sendTokens < 1f) return false;
+            if (_sendTokens < (isStreaming ? StreamReserveTokens : 1f)) return false;
             return true;
+        }
+
+        private void EnqueueCapped(Action action)
+        {
+            if (_syncQueue.Count >= 96) return;
+            _syncQueue.Enqueue(action);
         }
 
         private int[] GetPeerActors()
@@ -321,32 +372,79 @@ namespace ShitBucketMod
 
         public void BroadcastHoldState(bool isLeft, bool isHolding, float scale, int specificActor = -1)
         {
-            if (!CanSendToPeers() && specificActor < 0) return;
+            if (!IsSafeModdedRoomReady()) return;
+            if (specificActor < 0 && _modPeers.Count == 0) return;
+
+            if (_sendTokens < 1f)
+            {
+                if (specificActor < 0)
+                {
+                    if (isLeft) { _hasPendingHoldL = true; _pendingHoldLState = isHolding; _pendingHoldLScale = scale; }
+                    else { _hasPendingHoldR = true; _pendingHoldRState = isHolding; _pendingHoldRScale = scale; }
+                }
+                else
+                {
+                    int target = specificActor;
+                    EnqueueCapped(() => BroadcastHoldState(isLeft, isHolding, scale, target));
+                }
+                return;
+            }
+
+            if (specificActor < 0)
+            {
+                if (isLeft) _hasPendingHoldL = false;
+                else _hasPendingHoldR = false;
+            }
             SendToPeers(new object[] { MagicHeader, OpHoldState, isLeft, isHolding, scale }, reliable: true, specificActor: specificActor);
         }
 
         public void BroadcastHandStain(bool isLeft, float level, int specificActor = -1)
         {
-            if (!CanSendToPeers() && specificActor < 0) return;
-            SendToPeers(new object[] { MagicHeader, OpHandStain, isLeft, level }, reliable: level <= 0.01f, specificActor: specificActor);
+            if (!IsSafeModdedRoomReady()) return;
+            if (specificActor < 0 && _modPeers.Count == 0) return;
+
+            bool isClean = level <= 0.01f;
+            if (!isClean && specificActor < 0 && _sendTokens < StreamReserveTokens) return;
+            if (isClean && _sendTokens < 1f)
+            {
+                if (specificActor < 0)
+                {
+                    if (isLeft) _hasPendingHandCleanL = true;
+                    else _hasPendingHandCleanR = true;
+                }
+                return;
+            }
+
+            if (specificActor < 0)
+            {
+                if (isLeft) _hasPendingHandCleanL = false;
+                else _hasPendingHandCleanR = false;
+            }
+            SendToPeers(new object[] { MagicHeader, OpHandStain, isLeft, level }, reliable: isClean, specificActor: specificActor);
         }
 
-        public void BroadcastThrowShit(Vector3 pos, Vector3 vel, float scale)
+        public void BroadcastThrowShit(Vector3 pos, Vector3 vel, float scale, bool isLeftHand = false)
         {
-            if (!CanSendToPeers()) return;
+            if (!CanSendToPeers(isStreaming: false)) return;
             object[] payload =
             {
                 MagicHeader, OpThrowShit,
                 pos.x, pos.y, pos.z,
                 vel.x, vel.y, vel.z,
-                scale
+                scale,
+                isLeftHand
             };
             SendToPeers(payload, reliable: false);
         }
 
         public void BroadcastSpawnWorldStain(string stainId, Vector3 pos, Vector3 normal, float scale, bool includePlop)
         {
-            if (string.IsNullOrEmpty(stainId) || !CanSendToPeers()) return;
+            if (string.IsNullOrEmpty(stainId) || !IsSafeModdedRoomReady() || _modPeers.Count == 0) return;
+            if (_sendTokens < 1f)
+            {
+                EnqueueCapped(() => BroadcastSpawnWorldStain(stainId, pos, normal, scale, includePlop));
+                return;
+            }
             object[] payload =
             {
                 MagicHeader, OpSpawnWorldStain,
@@ -361,7 +459,12 @@ namespace ShitBucketMod
 
         public void BroadcastSpawnPlayerStain(string stainId, int targetActor, PlayerStainZone zone, Vector3 localPos, Vector3 localNorm, float scale)
         {
-            if (string.IsNullOrEmpty(stainId) || targetActor < 0 || !CanSendToPeers()) return;
+            if (string.IsNullOrEmpty(stainId) || targetActor < 0 || !IsSafeModdedRoomReady() || _modPeers.Count == 0) return;
+            if (_sendTokens < 1f)
+            {
+                EnqueueCapped(() => BroadcastSpawnPlayerStain(stainId, targetActor, zone, localPos, localNorm, scale));
+                return;
+            }
             object[] payload =
             {
                 MagicHeader, OpSpawnPlayerStain,
@@ -377,13 +480,20 @@ namespace ShitBucketMod
 
         public void BroadcastLickStain(string stainId, float cleanliness)
         {
-            if (string.IsNullOrEmpty(stainId) || !CanSendToPeers()) return;
-            SendToPeers(new object[] { MagicHeader, OpLickStain, stainId, cleanliness }, reliable: cleanliness >= 1f);
+            if (string.IsNullOrEmpty(stainId) || !IsSafeModdedRoomReady() || _modPeers.Count == 0) return;
+            bool finished = cleanliness >= 0.99f;
+            if (!finished && _sendTokens < StreamReserveTokens) return;
+            if (finished && _sendTokens < 1f)
+            {
+                EnqueueCapped(() => BroadcastLickStain(stainId, 1f));
+                return;
+            }
+            SendToPeers(new object[] { MagicHeader, OpLickStain, stainId, cleanliness }, reliable: finished);
         }
 
         public void BroadcastAppendWorldSmear(string strokeId, Vector3 pos, Vector3 normal, Vector3 wipeDir, float width, float thickness, float alpha)
         {
-            if (string.IsNullOrEmpty(strokeId) || !CanSendToPeers()) return;
+            if (string.IsNullOrEmpty(strokeId) || !CanSendToPeers(isStreaming: true)) return;
             object[] payload =
             {
                 MagicHeader, OpSpawnWorldSmear,
@@ -398,7 +508,7 @@ namespace ShitBucketMod
 
         public void BroadcastAppendPlayerSmear(string strokeId, int targetActor, PlayerStainZone zone, Vector3 localPos, Vector3 localNorm, Vector3 localWipe, float width, float thickness, float alpha)
         {
-            if (string.IsNullOrEmpty(strokeId) || targetActor < 0 || !CanSendToPeers()) return;
+            if (string.IsNullOrEmpty(strokeId) || targetActor < 0 || !CanSendToPeers(isStreaming: true)) return;
             object[] payload =
             {
                 MagicHeader, OpSpawnPlayerSmear,
@@ -493,7 +603,7 @@ namespace ShitBucketMod
                         Vector3 euler = new Vector3(Convert.ToSingle(data[6]), Convert.ToSingle(data[7]), Convert.ToSingle(data[8]));
                         float scale = Convert.ToSingle(data[9]);
                         string label = data.Length >= 11 ? Convert.ToString(data[10]) : null;
-                        if (BucketManager.Instance != null)
+                        if (BucketManager.Instance != null && RigHelper.IsFinite(pos) && RigHelper.IsFinite(euler) && RigHelper.IsFinite(scale))
                             BucketManager.Instance.SpawnBucketFromNetwork(id, pos, euler, scale, label);
                         break;
                     }
@@ -517,7 +627,7 @@ namespace ShitBucketMod
                         bool isLeft = Convert.ToBoolean(data[2]);
                         bool holding = Convert.ToBoolean(data[3]);
                         float scale = Convert.ToSingle(data[4]);
-                        if (HandGrabController.Instance != null)
+                        if (HandGrabController.Instance != null && RigHelper.IsFinite(scale))
                             HandGrabController.Instance.SetRemoteHeldState(sender, isLeft, holding, scale);
                         break;
                     }
@@ -526,7 +636,7 @@ namespace ShitBucketMod
                     {
                         bool isLeft = Convert.ToBoolean(data[2]);
                         float level = Convert.ToSingle(data[3]);
-                        if (HandStainController.Instance != null)
+                        if (HandStainController.Instance != null && RigHelper.IsFinite(level))
                             HandStainController.Instance.SetRemoteHandStain(sender, isLeft, level);
                         break;
                     }
@@ -536,7 +646,14 @@ namespace ShitBucketMod
                         Vector3 pos = new Vector3(Convert.ToSingle(data[2]), Convert.ToSingle(data[3]), Convert.ToSingle(data[4]));
                         Vector3 vel = new Vector3(Convert.ToSingle(data[5]), Convert.ToSingle(data[6]), Convert.ToSingle(data[7]));
                         float scale = Convert.ToSingle(data[8]);
-                        ShitProjectile.Launch(pos, vel, scale, isLocalThrow: false, wasLeftHand: false);
+                        bool hasHandFlag = data.Length >= 10;
+                        bool wasLeft = hasHandFlag && Convert.ToBoolean(data[9]);
+
+                        if (HandGrabController.Instance != null)
+                            HandGrabController.Instance.ClearRemoteHeldForThrow(sender, pos, hasHandFlag, wasLeft);
+
+                        if (RigHelper.IsFinite(pos) && RigHelper.IsFinite(vel) && RigHelper.IsFinite(scale))
+                            ShitProjectile.Launch(pos, vel, scale, isLocalThrow: false, wasLeftHand: wasLeft, throwerActorNumber: sender);
                         break;
                     }
 
@@ -547,8 +664,11 @@ namespace ShitBucketMod
                         Vector3 norm = new Vector3(Convert.ToSingle(data[6]), Convert.ToSingle(data[7]), Convert.ToSingle(data[8]));
                         float scale = Convert.ToSingle(data[9]);
                         bool plop = Convert.ToBoolean(data[10]);
-                        SplatEffect.SpawnOnWorld(pos, norm, scale, include3DChunk: plop, customId: stainId, playSound: true);
-                        FxPool.EmitSplatterBurst(pos, norm, plop ? 10 : 6, 0.85f);
+                        if (RigHelper.IsFinite(pos) && RigHelper.IsFinite(norm) && RigHelper.IsFinite(scale))
+                        {
+                            SplatEffect.SpawnOnWorld(pos, norm, scale, include3DChunk: plop, customId: stainId, playSound: true);
+                            FxPool.EmitSplatterBurst(pos, norm, plop ? 10 : 6, 0.85f);
+                        }
                         break;
                     }
 
@@ -561,16 +681,19 @@ namespace ShitBucketMod
                         Vector3 localNorm = new Vector3(Convert.ToSingle(data[8]), Convert.ToSingle(data[9]), Convert.ToSingle(data[10]));
                         float scale = Convert.ToSingle(data[11]);
 
-                        VRRig targetRig = RigHelper.FindRigByActorNumber(targetActor);
-                        if (targetRig != null)
+                        if (RigHelper.IsFinite(localPos) && RigHelper.IsFinite(localNorm) && RigHelper.IsFinite(scale))
                         {
-                            Transform bone = RigHelper.GetRigBoneForZone(targetRig, zone);
-                            if (bone != null)
+                            VRRig targetRig = RigHelper.FindRigByActorNumber(targetActor);
+                            if (targetRig != null)
                             {
-                                Vector3 worldPos = bone.TransformPoint(localPos);
-                                Vector3 worldNorm = bone.TransformDirection(localNorm).normalized;
-                                SplatEffect.SpawnOnPlayer(bone, worldPos, worldNorm, zone, targetActor, scale, customId: stainId, playSound: true);
-                                FxPool.EmitSplatterBurst(worldPos, worldNorm, 10, 0.9f);
+                                Transform bone = RigHelper.GetRigBoneForZone(targetRig, zone);
+                                if (bone != null)
+                                {
+                                    Vector3 worldPos = bone.TransformPoint(localPos);
+                                    Vector3 worldNorm = bone.TransformDirection(localNorm).normalized;
+                                    SplatEffect.SpawnOnPlayer(bone, worldPos, worldNorm, zone, targetActor, scale, customId: stainId, playSound: true);
+                                    FxPool.EmitSplatterBurst(worldPos, worldNorm, 10, 0.9f);
+                                }
                             }
                         }
                         break;
@@ -580,6 +703,7 @@ namespace ShitBucketMod
                     {
                         string stainId = Convert.ToString(data[2]);
                         float cleanliness = Convert.ToSingle(data[3]);
+                        if (!RigHelper.IsFinite(cleanliness)) break;
                         SplatEffect stain = SplatEffect.FindById(stainId);
                         if (stain != null)
                         {
@@ -602,7 +726,11 @@ namespace ShitBucketMod
                         float width = Convert.ToSingle(data[12]);
                         float thickness = Convert.ToSingle(data[13]);
                         float alpha = Convert.ToSingle(data[14]);
-                        SmearStroke.AppendNetworkWorldNode(strokeId, pos, norm, wipe, width, thickness, alpha);
+                        if (RigHelper.IsFinite(pos) && RigHelper.IsFinite(norm) && RigHelper.IsFinite(wipe)
+                            && RigHelper.IsFinite(width) && RigHelper.IsFinite(thickness) && RigHelper.IsFinite(alpha))
+                        {
+                            SmearStroke.AppendNetworkWorldNode(strokeId, pos, norm, wipe, width, thickness, alpha);
+                        }
                         break;
                     }
 
@@ -618,18 +746,22 @@ namespace ShitBucketMod
                         float thickness = Convert.ToSingle(data[15]);
                         float alpha = Convert.ToSingle(data[16]);
 
-                        VRRig targetRig = RigHelper.FindRigByActorNumber(targetActor);
-                        if (targetRig != null)
+                        if (RigHelper.IsFinite(localPos) && RigHelper.IsFinite(localNorm) && RigHelper.IsFinite(localWipe)
+                            && RigHelper.IsFinite(width) && RigHelper.IsFinite(thickness) && RigHelper.IsFinite(alpha))
                         {
-                            Transform bone = RigHelper.GetRigBoneForZone(targetRig, zone);
-                            if (bone != null)
+                            VRRig targetRig = RigHelper.FindRigByActorNumber(targetActor);
+                            if (targetRig != null)
                             {
-                                SmearStroke.AppendNetworkPlayerNode(
-                                    strokeId, bone, zone, targetActor,
-                                    bone.TransformPoint(localPos),
-                                    bone.TransformDirection(localNorm).normalized,
-                                    bone.TransformDirection(localWipe).normalized,
-                                    width, thickness, alpha);
+                                Transform bone = RigHelper.GetRigBoneForZone(targetRig, zone);
+                                if (bone != null)
+                                {
+                                    SmearStroke.AppendNetworkPlayerNode(
+                                        strokeId, bone, zone, targetActor,
+                                        bone.TransformPoint(localPos),
+                                        bone.TransformDirection(localNorm).normalized,
+                                        bone.TransformDirection(localWipe).normalized,
+                                        width, thickness, alpha);
+                                }
                             }
                         }
                         break;

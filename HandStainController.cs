@@ -423,10 +423,11 @@ namespace ShitBucketMod
             long key = ((long)actorNumber << 1) | (isLeft ? 1L : 0L);
             if (level <= 0.02f)
             {
+                // Keep the built hand shell pooled and simply disable its renderer so licking doesn't rebuild meshes/materials!
                 if (_remoteHands.TryGetValue(key, out HandStainVisual old))
                 {
-                    DestroyVisuals(old);
-                    _remoteHands.Remove(key);
+                    old.Level = 0f;
+                    SetVisualActive(old, false);
                 }
                 return;
             }
@@ -442,6 +443,22 @@ namespace ShitBucketMod
 
             slot.Level = Mathf.Clamp01(level);
             UpdateVisualAttachment(slot, rig, isLeft);
+        }
+
+        public void RemoveRemotePlayer(int actorNumber)
+        {
+            long keyL = ((long)actorNumber << 1) | 1L;
+            long keyR = ((long)actorNumber << 1);
+            if (_remoteHands.TryGetValue(keyL, out HandStainVisual leftSlot))
+            {
+                DestroyVisuals(leftSlot);
+                _remoteHands.Remove(keyL);
+            }
+            if (_remoteHands.TryGetValue(keyR, out HandStainVisual rightSlot))
+            {
+                DestroyVisuals(rightSlot);
+                _remoteHands.Remove(keyR);
+            }
         }
 
         public void ClearAllRemoteHands()

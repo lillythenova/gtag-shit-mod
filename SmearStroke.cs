@@ -24,6 +24,8 @@ namespace ShitBucketMod
 
         private const int MinStrokeLimit = 450;
         private const int MaxPiecesPerStroke = 160;
+        // Gorilla Tag's UnityLayer.MirrorOnly (22): hidden from first-person VR eyes, still visible in mirrors!
+        private const int LocalHeadMirrorOnlyLayer = 22;
         private static int _globalLiftCounter;
 
         private struct SmearPiece
@@ -213,8 +215,15 @@ namespace ShitBucketMod
             // Staggered micro-lift for the flat fringe decal (avoids z-fighting with walls & neighbours)
             float liftM = 0.0022f + ((_globalLiftCounter++ % 10) * 0.00022f);
 
+            bool isLocalHead = Zone == PlayerStainZone.Head
+                && AttachedBone != null
+                && GorillaTagger.Instance != null
+                && GorillaTagger.Instance.offlineVRRig != null
+                && AttachedBone.IsChildOf(GorillaTagger.Instance.offlineVRRig.transform);
+
             GameObject pieceGo = new GameObject($"SmearPiece_{idx}");
             pieceGo.transform.SetParent(transform, false);
+            if (isLocalHead) pieceGo.layer = LocalHeadMirrorOnlyLayer;
             pieceGo.transform.localPosition = localPos;
             // Random 0/180 flip via rotation (NOT negative scale, which would cull the lit 3D blob!)
             float flipRot = ((idx & 1) == 1) ? 180f : 0f;
@@ -225,6 +234,7 @@ namespace ShitBucketMod
             // 1. Soft feathered stain fringe (slightly larger than the blob) so edges blend into the surface
             GameObject fringe = new GameObject("Fringe");
             fringe.transform.SetParent(pieceGo.transform, false);
+            if (isLocalHead) fringe.layer = LocalHeadMirrorOnlyLayer;
             fringe.transform.localPosition = new Vector3(0f, 0f, liftM);
             fringe.transform.localScale = new Vector3(wMeters * 1.32f, lMeters * 1.26f, IsPlayerSmear ? wMeters * 1.32f : 1f);
             fringe.AddComponent<MeshFilter>().sharedMesh = IsPlayerSmear ? ModAssets.SmearCurvedFaceQuadMesh : ModAssets.SmearUnitQuadMesh;
@@ -244,6 +254,7 @@ namespace ShitBucketMod
 
                 GameObject blob = new GameObject("Blob");
                 blob.transform.SetParent(pieceGo.transform, false);
+                if (isLocalHead) blob.layer = LocalHeadMirrorOnlyLayer;
                 blob.transform.localPosition = new Vector3(0f, 0f, 0.0006f);
                 blobScale = new Vector3(wMeters * footprint, lMeters * footprint, thick);
                 blob.transform.localScale = blobScale;

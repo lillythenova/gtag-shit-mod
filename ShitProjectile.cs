@@ -123,6 +123,10 @@ namespace ShitBucketMod
             }
         }
 
+        public static bool IsFinite(float f) => !float.IsNaN(f) && !float.IsInfinity(f);
+
+        public static bool IsFinite(Vector3 v) => IsFinite(v.x) && IsFinite(v.y) && IsFinite(v.z);
+
         public static int GetActorNumber(VRRig rig)
         {
             try
@@ -170,6 +174,23 @@ namespace ShitBucketMod
     {
         public static readonly List<ShitProjectile> ActiveProjectiles = new List<ShitProjectile>();
 
+        private static readonly RaycastHit[] CastHits = new RaycastHit[16];
+        // Exclude Gorilla Tag non-world/player/cosmetic/equipment layers so throws never stick on players or cosmetics in mid-air.
+        private const int NonWorldPlayerLayerMask =
+            (1 << 2)  | // IgnoreRaycast
+            (1 << 7)  | // GorillaEquipment
+            (1 << 8)  | // GorillaBodyCollider
+            (1 << 10) | // GorillaHand
+            (1 << 11) | // GorillaTrigger
+            (1 << 13) | // GorillaHead
+            (1 << 14) | // GorillaTagCollider
+            (1 << 16) | // GorillaEquipmentContainer
+            (1 << 18) | // GorillaInteractable
+            (1 << 21) | // GorillaCosmetics
+            (1 << 23) | // GorillaThrowable
+            (1 << 24) | // GorillaHandSocket
+            (1 << 28);  // GorillaSlingshotCollider
+
         private Vector3 _velocity;
         private Vector3 _spinAxis;
         private float _spinSpeed;
@@ -177,6 +198,7 @@ namespace ShitBucketMod
         private float _scale;
         private bool _isLocalThrow;
         private bool _wasLeftHand;
+        private int _throwerActorNumber = -1;
         private bool _hasSmackedPlayer;
         private bool _hasSlidOnce;
         private float _dripTimer;
@@ -185,8 +207,12 @@ namespace ShitBucketMod
         private const float ProjectileRadius = 0.055f;
         private const float MaxLifetime = 10f;
 
-        public static ShitProjectile Launch(Vector3 startPos, Vector3 velocity, float scale, bool isLocalThrow, bool wasLeftHand)
+        public static ShitProjectile Launch(Vector3 startPos, Vector3 velocity, float scale, bool isLocalThrow, bool wasLeftHand, int throwerActorNumber = -1)
         {
+            if (!RigHelper.IsFinite(startPos)) return null;
+            if (!RigHelper.IsFinite(velocity)) velocity = Vector3.down * 0.5f;
+            velocity = Vector3.ClampMagnitude(velocity, 30f);
+
             ModAssets.EnsureInitialized();
 
             // Generous active projectile cap so players can rain shit everywhere without early deletion
@@ -197,7 +223,7 @@ namespace ShitBucketMod
                 if (oldest != null) Destroy(oldest.gameObject);
             }
 
-            float clampedScale = Mathf.Clamp(scale, 0.55f, 2.0f);
+            float clampedScale = RigHelper.IsFinite(scale) ? Mathf.Clamp(scale, 0.55f, 2.0f) : 1f;
             GameObject go = new GameObject("ThrownShit");
             go.transform.position = startPos;
             go.transform.rotation = velocity.sqrMagnitude > 0.05f
@@ -215,6 +241,16 @@ namespace ShitBucketMod
             floppy.InitializeFromMesh(ModAssets.RealisticTurdMesh);
             floppy.ApplyLaunchStretch(velocity);
 
+            if (isLocalThrow && throwerActorNumber < 0)
+            {
+                try
+                {
+                    if (NetworkSystem.Instance != null && NetworkSystem.Instance.LocalPlayer != null)
+                        throwerActorNumber = NetworkSystem.Instance.LocalPlayer.ActorNumber;
+                }
+                catch (Exception) { }
+            }
+
             ShitProjectile proj = go.AddComponent<ShitProjectile>();
             proj._velocity = velocity;
             proj._spinAxis = Vector3.Cross(velocity.sqrMagnitude > 0.05f ? velocity.normalized : Vector3.forward, Vector3.up);
@@ -224,6 +260,7 @@ namespace ShitBucketMod
             proj._scale = clampedScale;
             proj._isLocalThrow = isLocalThrow;
             proj._wasLeftHand = wasLeftHand;
+            proj._throwerActorNumber = throwerActorNumber;
             proj._floppyBody = floppy;
             proj._dripTimer = 0.08f;
 
@@ -236,7 +273,7 @@ namespace ShitBucketMod
         {
             float dt = Time.fixedDeltaTime;
             _age += dt;
-            if (_age >= MaxLifetime)
+            if (_age >= MaxLifetime || !RigHelper.IsFinite(_velocity) || !RigHelper.IsFinite(transform.position))
             {
                 Destroy(gameObject);
                 return;
@@ -260,7 +297,7 @@ namespace ShitBucketMod
             float dist = delta.magnitude;
             Vector3 nextPos = prevPos + delta;
 
-            // 1. Check hit against remote players (only once per throw — afterwards it smacks off and drops to floor!)
+            // 1. Check hit against players (only once per throw — afterwards it smacks off and drops to floor!)
             if (!_hasSmackedPlayer && TryHitPlayer(prevPos, nextPos, out VRRig hitRig, out PlayerStainZone zone, out Transform hitBone, out Vector3 hitPoint, out Vector3 hitNormal))
             {
                 _hasSmackedPlayer = true;
@@ -269,21 +306,38 @@ namespace ShitBucketMod
             }
 
             // 2. Check landing directly ON TOP of an existing growing shit pile!
-            if (dist > 0.0001f && SplatEffect.TryHitWorldPile(prevPos, nextPos, ProjectileRadius * _scale, out SplatEffect hitPile, out Vector3 pileHitPt, out Vector3 pileHitNorm))
+            if (dist > 0.0001f && SplatEffect.TryHitWorldPile(prevPos, nextPos, ProjectileRadius * _scale, _age, out SplatEffect hitPile, out Vector3 pileHitPt, out Vector3 pileHitNorm))
             {
                 HandlePileImpact(hitPile, pileHitPt, pileHitNorm);
                 return;
             }
 
-            // 3. Check collision against map geometry
+            // 3. Check collision against map geometry (multi-hit scan skipping ALL player, rig, and cosmetic colliders!)
             if (dist > 0.0001f)
             {
                 int mask = GetWorldLayerMask();
-                if (Physics.SphereCast(prevPos, ProjectileRadius * _scale, delta.normalized, out RaycastHit hit, dist, mask, QueryTriggerInteraction.Ignore))
+                int hitCount = Physics.SphereCastNonAlloc(prevPos, ProjectileRadius * _scale, delta / dist, CastHits, dist, mask, QueryTriggerInteraction.Ignore);
+                if (hitCount > 0)
                 {
-                    if (!IsLocalPlayerCollider(hit.collider))
+                    int bestIdx = -1;
+                    float bestDist = float.MaxValue;
+                    for (int i = 0; i < hitCount; i++)
                     {
-                        HandleWorldImpact(hit);
+                        RaycastHit candidate = CastHits[i];
+                        if (candidate.collider == null || candidate.collider.isTrigger) continue;
+                        // Ignore PhysX initial-overlap garbage (distance == 0 with zero hit point)
+                        if (candidate.distance <= 0.0001f && candidate.point == Vector3.zero) continue;
+                        if (IsIgnoredProjectileCollider(candidate.collider)) continue;
+                        if (candidate.distance < bestDist)
+                        {
+                            bestDist = candidate.distance;
+                            bestIdx = i;
+                        }
+                    }
+
+                    if (bestIdx >= 0)
+                    {
+                        HandleWorldImpact(CastHits[bestIdx]);
                         return;
                     }
                 }
@@ -298,24 +352,31 @@ namespace ShitBucketMod
             int targetActor = RigHelper.GetActorNumber(hitRig);
             string stainId = Guid.NewGuid().ToString("N").Substring(0, 8);
 
-            // Spawn a single ultra-lightweight curved smear stain contoured onto their head/chest/hand!
-            SplatEffect stain = SplatEffect.SpawnOnPlayer(hitBone, hitPoint, hitNormal, zone, targetActor, _scale, stainId, playSound: true);
-
-            // If we hit their hand directly and it's local (from a remote throw), stain our hand too!
-            if (!_isLocalThrow && (hitRig.isOfflineVRRig || hitRig.isMyPlayer))
+            // Local throw is authoritative for spawning & syncing the player stain (remote throw stays visual-only so we never spawn duplicate unsynced stains!)
+            if (_isLocalThrow)
             {
-                if (zone == PlayerStainZone.LeftHand && HandStainController.Instance != null)
-                    HandStainController.Instance.AddLocalHandStain(true, 0.75f);
-                else if (zone == PlayerStainZone.RightHand && HandStainController.Instance != null)
-                    HandStainController.Instance.AddLocalHandStain(false, 0.75f);
+                SplatEffect stain = SplatEffect.SpawnOnPlayer(hitBone, hitPoint, hitNormal, zone, targetActor, _scale, stainId, playSound: true);
+
+                if (stain != null && hitBone != null && targetActor >= 0 && NetworkSync.Instance != null)
+                {
+                    Vector3 localPos = hitBone.InverseTransformPoint(hitPoint);
+                    Vector3 localNorm = hitBone.InverseTransformDirection(hitNormal).normalized;
+                    NetworkSync.Instance.BroadcastSpawnPlayerStain(stainId, targetActor, zone, localPos, localNorm, _scale);
+                }
             }
-
-            // Sync exact player stain over modded Photon peers so hits match 100% accurately!
-            if (_isLocalThrow && stain != null && hitBone != null && targetActor >= 0 && NetworkSync.Instance != null)
+            else
             {
-                Vector3 localPos = hitBone.InverseTransformPoint(hitPoint);
-                Vector3 localNorm = hitBone.InverseTransformDirection(hitNormal).normalized;
-                NetworkSync.Instance.BroadcastSpawnPlayerStain(stainId, targetActor, zone, localPos, localNorm, _scale);
+                ModAssets.PlayRandomSoundAt(ModAssets.SplatClips, hitPoint, 0.88f, 1.14f, 0.95f);
+
+                // If a remote throw hits our own local hand, stain our hand cleanly!
+                VRRig localOfflineRig = GorillaTagger.Instance != null ? GorillaTagger.Instance.offlineVRRig : null;
+                if (hitRig.isOfflineVRRig || hitRig.isMyPlayer || hitRig == localOfflineRig)
+                {
+                    if (zone == PlayerStainZone.LeftHand && HandStainController.Instance != null)
+                        HandStainController.Instance.AddLocalHandStain(true, 0.75f);
+                    else if (zone == PlayerStainZone.RightHand && HandStainController.Instance != null)
+                        HandStainController.Instance.AddLocalHandStain(false, 0.75f);
+                }
             }
 
             // Realistic 3D brown splatter chunk burst flying off the impact
@@ -338,64 +399,79 @@ namespace ShitBucketMod
 
         private void HandleWorldImpact(RaycastHit hit)
         {
+            Vector3 hitNormal = hit.normal.sqrMagnitude > 0.001f ? hit.normal.normalized : Vector3.up;
             float speed = _velocity.magnitude;
-            float impactCos = Mathf.Abs(Vector3.Dot(_velocity.normalized, hit.normal));
-            bool isWall = Mathf.Abs(hit.normal.y) < 0.45f;
+            float impactCos = speed > 0.01f ? Mathf.Abs(Vector3.Dot(_velocity / speed, hitNormal)) : 1f;
+            bool isWall = Mathf.Abs(hitNormal.y) < 0.45f;
 
             // Glancing/wall hit: realistic wet slap & heavy viscous slide down the wall (NO rubbery upward bounce!)
             if (!_hasSlidOnce && isWall && speed > 2.4f && impactCos < 0.85f)
             {
                 _hasSlidOnce = true;
 
-                // Leave a wet smear on the wall at the smack point
-                string smearId = Guid.NewGuid().ToString("N").Substring(0, 8);
-                SplatEffect.SpawnOnWorld(hit.point, hit.normal, _scale * 0.90f, include3DChunk: false, customId: smearId, playSound: false);
-                ModAssets.PlayRandomSoundAt(ModAssets.WetFlopClips, hit.point, 0.88f, 1.12f, 0.95f);
-                FxPool.EmitSplatterBurst(hit.point, hit.normal, 9, Mathf.Clamp(speed * 0.14f, 0.65f, 1.25f));
-
-                if (_isLocalThrow && NetworkSync.Instance != null)
+                if (_isLocalThrow)
                 {
-                    NetworkSync.Instance.BroadcastSpawnWorldStain(smearId, hit.point, hit.normal, _scale * 0.90f, includePlop: false);
+                    string smearId = Guid.NewGuid().ToString("N").Substring(0, 8);
+                    SplatEffect.SpawnOnWorld(hit.point, hitNormal, _scale * 0.90f, include3DChunk: false, customId: smearId, playSound: false);
+                    if (NetworkSync.Instance != null)
+                    {
+                        NetworkSync.Instance.BroadcastSpawnWorldStain(smearId, hit.point, hitNormal, _scale * 0.90f, includePlop: false);
+                    }
                 }
 
+                ModAssets.PlayRandomSoundAt(ModAssets.WetFlopClips, hit.point, 0.88f, 1.12f, 0.95f);
+                FxPool.EmitSplatterBurst(hit.point, hitNormal, 9, Mathf.Clamp(speed * 0.14f, 0.65f, 1.25f));
+
                 // Kill bounce completely — viscous tangential drag + downward slump
-                Vector3 tangent = Vector3.ProjectOnPlane(_velocity, hit.normal);
-                _velocity = hit.normal * 0.15f + tangent * 0.28f + Vector3.down * 0.85f;
+                Vector3 tangent = Vector3.ProjectOnPlane(_velocity, hitNormal);
+                _velocity = hitNormal * 0.15f + tangent * 0.28f + Vector3.down * 0.85f;
                 _spinSpeed *= 0.3f;
-                transform.position = hit.point + hit.normal * (ProjectileRadius * _scale + 0.008f);
-                if (_floppyBody != null) _floppyBody.TriggerImpactFlop(hit.normal, 1.25f);
+                transform.position = hit.point + hitNormal * (ProjectileRadius * _scale + 0.008f);
+                if (_floppyBody != null) _floppyBody.TriggerImpactFlop(hitNormal, 1.25f);
                 return;
             }
 
             // Final landing: realistic wet splat/plop onto the surface!
             bool highSpeedSplat = speed > 5.2f;
             float stainScale = _scale * (highSpeedSplat ? 1.12f : 0.95f);
-            string stainId = Guid.NewGuid().ToString("N").Substring(0, 8);
-            SplatEffect.SpawnOnWorld(hit.point, hit.normal, stainScale, include3DChunk: true, customId: stainId, playSound: true);
-
-            FxPool.EmitSplatterBurst(hit.point, hit.normal, highSpeedSplat ? 15 : 8, Mathf.Clamp(speed * 0.16f, 0.55f, 1.55f));
-
-            if (_isLocalThrow && NetworkSync.Instance != null)
+            if (_isLocalThrow)
             {
-                NetworkSync.Instance.BroadcastSpawnWorldStain(stainId, hit.point, hit.normal, stainScale, includePlop: true);
+                string stainId = Guid.NewGuid().ToString("N").Substring(0, 8);
+                SplatEffect.SpawnOnWorld(hit.point, hitNormal, stainScale, include3DChunk: true, customId: stainId, playSound: true);
+
+                if (NetworkSync.Instance != null)
+                {
+                    NetworkSync.Instance.BroadcastSpawnWorldStain(stainId, hit.point, hitNormal, stainScale, includePlop: true);
+                }
+            }
+            else
+            {
+                ModAssets.PlayRandomSoundAt(ModAssets.SplatClips, hit.point, 0.88f, 1.14f, 0.82f);
             }
 
+            FxPool.EmitSplatterBurst(hit.point, hitNormal, highSpeedSplat ? 15 : 8, Mathf.Clamp(speed * 0.16f, 0.55f, 1.55f));
             Destroy(gameObject);
         }
 
         private void HandlePileImpact(SplatEffect pile, Vector3 hitPoint, Vector3 hitNormal)
         {
             float speed = _velocity.magnitude;
-            string stainId = Guid.NewGuid().ToString("N").Substring(0, 8);
-            pile.AddToPile(hitPoint, _scale, extraId: stainId, playSound: true);
-
-            FxPool.EmitSplatterBurst(hitPoint, hitNormal, speed > 4.5f ? 12 : 7, Mathf.Clamp(speed * 0.14f, 0.50f, 1.35f));
-
-            if (_isLocalThrow && NetworkSync.Instance != null)
+            if (_isLocalThrow)
             {
-                NetworkSync.Instance.BroadcastSpawnWorldStain(stainId, hitPoint, hitNormal, _scale, includePlop: true);
+                string stainId = Guid.NewGuid().ToString("N").Substring(0, 8);
+                pile.AddToPile(hitPoint, _scale, extraId: stainId, playSound: true);
+
+                if (NetworkSync.Instance != null)
+                {
+                    NetworkSync.Instance.BroadcastSpawnWorldStain(stainId, hitPoint, hitNormal, _scale, includePlop: true);
+                }
+            }
+            else
+            {
+                ModAssets.PlayRandomSoundAt(ModAssets.SplatClips, hitPoint, 0.80f, 1.06f, 0.85f);
             }
 
+            FxPool.EmitSplatterBurst(hitPoint, hitNormal, speed > 4.5f ? 12 : 7, Mathf.Clamp(speed * 0.14f, 0.50f, 1.35f));
             Destroy(gameObject);
         }
 
@@ -429,6 +505,10 @@ namespace ShitBucketMod
 
                     bool isLocalRig = rig.isOfflineVRRig || rig.isMyPlayer || rig == localOfflineRig;
                     if (_isLocalThrow && isLocalRig) continue;
+
+                    // NEVER let a remote throw smack the thrower's own hand on spawn!
+                    if (!_isLocalThrow && _throwerActorNumber >= 0 && rig.Creator != null && rig.Creator.ActorNumber == _throwerActorNumber)
+                        continue;
 
                     float rigScale = Mathf.Max(0.25f, rig.scaleFactor);
 
@@ -537,14 +617,17 @@ namespace ShitBucketMod
         {
             if (GTPlayer.Instance != null && GTPlayer.Instance.locomotionEnabledLayers.value != 0)
             {
-                return GTPlayer.Instance.locomotionEnabledLayers.value;
+                int filtered = GTPlayer.Instance.locomotionEnabledLayers.value & ~NonWorldPlayerLayerMask;
+                if (filtered != 0) return filtered;
             }
-            return ~(1 << 2);
+            return ~NonWorldPlayerLayerMask;
         }
 
-        private static bool IsLocalPlayerCollider(Collider col)
+        private static bool IsIgnoredProjectileCollider(Collider col)
         {
-            if (col == null) return false;
+            if (col == null) return true;
+            if (((1 << col.gameObject.layer) & NonWorldPlayerLayerMask) != 0) return true;
+
             if (GTPlayer.Instance != null)
             {
                 if (col == GTPlayer.Instance.headCollider || col == GTPlayer.Instance.bodyCollider) return true;
@@ -553,8 +636,13 @@ namespace ShitBucketMod
             if (GorillaTagger.Instance != null)
             {
                 if (col == GorillaTagger.Instance.headCollider || col == GorillaTagger.Instance.bodyCollider) return true;
+                if (col.transform.IsChildOf(GorillaTagger.Instance.transform)) return true;
                 if (GorillaTagger.Instance.offlineVRRig != null && col.transform.IsChildOf(GorillaTagger.Instance.offlineVRRig.transform)) return true;
             }
+
+            // Player hits are handled accurately via TryHitPlayer (BakeMesh) — never spawn floating world splats on ANY VRRig or cosmetic collider!
+            if (col.GetComponentInParent<VRRig>() != null) return true;
+            if (col.GetComponentInParent<SnowballThrowable>() != null) return true;
             return false;
         }
 

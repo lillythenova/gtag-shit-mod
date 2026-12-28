@@ -85,8 +85,13 @@ namespace ShitBucketMod
         private float _oozeDistance;
         private float _dripTimer;
         private float _wispTimer;
+        private float _nextLickNetSendTime;
         private Vector3 _worldNormal;
         private bool _settled;
+        private bool _isLocalHeadStain;
+
+        // Gorilla Tag's UnityLayer.MirrorOnly (22): hidden from first-person VR eyes, still visible in mirrors!
+        private const int LocalHeadMirrorOnlyLayer = 22;
 
         public static SplatEffect SpawnOnWorld(Vector3 point, Vector3 normal, float scale = 1f, bool include3DChunk = true, string customId = null, bool playSound = true)
         {
@@ -211,6 +216,7 @@ namespace ShitBucketMod
             Vector3 segStart,
             Vector3 segEnd,
             float projRadius,
+            float projectileAge,
             out SplatEffect hitPile,
             out Vector3 hitPoint,
             out Vector3 hitNormal)
@@ -232,6 +238,13 @@ namespace ShitBucketMod
                 float domeR = Mathf.Max(s.PileRadius * 0.92f, s.PileHeight * 0.62f);
                 Vector3 center = s.transform.position + s._worldNormal * (s.PileHeight * 0.48f);
                 float testR = domeR + projRadius;
+
+                // Never eat a freshly thrown poop right out of your hand if it's moving upward/away from the pile!
+                if (projectileAge < 0.12f)
+                {
+                    if (Vector3.Dot(ab, s._worldNormal) > 0.001f) continue;
+                    if (Vector3.Dot(ab, center - segStart) <= 0f) continue;
+                }
 
                 float t = lenSq > 1e-6f ? Mathf.Clamp01(Vector3.Dot(center - segStart, ab) / lenSq) : 0f;
                 Vector3 closest = segStart + ab * t;
@@ -347,6 +360,7 @@ namespace ShitBucketMod
 
                 GameObject lump = new GameObject($"PileTurd_{idx + 1}");
                 lump.transform.SetParent(transform, false);
+                if (_isLocalHeadStain) lump.layer = LocalHeadMirrorOnlyLayer;
 
                 if (IsPlayerStain)
                 {
@@ -517,8 +531,15 @@ namespace ShitBucketMod
             float sizeJitter = UnityEngine.Random.Range(0.92f, 1.12f);
             float effScale = scale * sizeJitter;
 
+            bool isLocalHead = zone == PlayerStainZone.Head
+                && parent != null
+                && GorillaTagger.Instance != null
+                && GorillaTagger.Instance.offlineVRRig != null
+                && parent.IsChildOf(GorillaTagger.Instance.offlineVRRig.transform);
+
             if (isPlayer)
             {
+                if (isLocalHead) go.layer = LocalHeadMirrorOnlyLayer;
                 go.AddComponent<MeshFilter>().sharedMesh = ModAssets.Splat3DMesh;
                 MeshRenderer mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = ModAssets.ShitMainMat;
@@ -557,6 +578,7 @@ namespace ShitBucketMod
             splat.StainId = id;
             splat.Zone = zone;
             splat.TargetActorNumber = targetActorNumber;
+            splat._isLocalHeadStain = isLocalHead;
             splat._baseScale = effScale;
             splat.PileCount = 1;
             splat.PileHeight = (include3DChunk ? 0.048f : 0.010f) * effScale;
@@ -645,8 +667,9 @@ namespace ShitBucketMod
                 return true;
             }
 
-            if (!fromNetwork && NetworkSync.Instance != null)
+            if (!fromNetwork && NetworkSync.Instance != null && Time.time >= _nextLickNetSendTime)
             {
+                _nextLickNetSendTime = Time.time + 0.25f;
                 NetworkSync.Instance.BroadcastLickStain(StainId, Cleanliness);
             }
             return false;

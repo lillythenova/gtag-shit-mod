@@ -61,6 +61,7 @@ namespace ShitBucketMod
 
         public void TriggerImpactFlop(Vector3 worldNormal, float intensity = 1f)
         {
+            if (!RigHelper.IsFinite(worldNormal) || !RigHelper.IsFinite(intensity)) return;
             float flop = ModConfig.Floppiness != null ? ModConfig.Floppiness.Value : 1.1f;
             _squashAxisLocal = transform.InverseTransformDirection(worldNormal).normalized;
             if (_squashAxisLocal.sqrMagnitude < 0.01f) _squashAxisLocal = Vector3.up;
@@ -73,10 +74,12 @@ namespace ShitBucketMod
 
         public void ApplyLaunchStretch(Vector3 launchVelocity)
         {
+            if (!RigHelper.IsFinite(launchVelocity)) return;
             float speed = launchVelocity.magnitude;
+            if (speed < 0.001f) return;
             _squashAxisLocal = Vector3.forward;
             _squashVel += Mathf.Clamp(speed * 0.65f, 1.5f, 8.5f);
-            Vector3 lag = -launchVelocity.normalized * Mathf.Clamp(speed * 0.22f, 0.3f, 2.2f);
+            Vector3 lag = -(launchVelocity / speed) * Mathf.Clamp(speed * 0.22f, 0.3f, 2.2f);
             _frontVelWorld += lag;
             _backVelWorld += lag * 0.8f;
         }
@@ -89,12 +92,14 @@ namespace ShitBucketMod
             float flop = ModConfig.Floppiness != null ? Mathf.Clamp(ModConfig.Floppiness.Value, 0.2f, 2.2f) : 1.1f;
 
             Vector3 curPos = transform.position;
+            if (!RigHelper.IsFinite(curPos)) return;
             Vector3 worldVel = _hasPrev ? (curPos - _prevPos) / dt : Vector3.zero;
             Vector3 worldAccel = _hasPrev ? (worldVel - _prevVel) / dt : Vector3.zero;
             _prevPos = curPos;
-            _prevVel = worldVel;
+            _prevVel = RigHelper.IsFinite(worldVel) ? worldVel : Vector3.zero;
             _hasPrev = true;
 
+            if (!RigHelper.IsFinite(worldAccel)) worldAccel = Vector3.zero;
             worldAccel = Vector3.ClampMagnitude(worldAccel, 40f);
 
             // Spring parameters tuned to feel like heavy wet clay/sludge (not weightless rubber)
@@ -122,6 +127,16 @@ namespace ShitBucketMod
 
             Vector3 frontLocal = transform.InverseTransformVector(_frontDispWorld);
             Vector3 backLocal = transform.InverseTransformVector(_backDispWorld);
+            if (!RigHelper.IsFinite(frontLocal) || !RigHelper.IsFinite(backLocal) || !RigHelper.IsFinite(_squash))
+            {
+                _frontDispWorld = Vector3.zero;
+                _frontVelWorld = Vector3.zero;
+                _backDispWorld = Vector3.zero;
+                _backVelWorld = Vector3.zero;
+                _squash = 0f;
+                _squashVel = 0f;
+                return;
+            }
 
             // Skip mesh upload entirely if deformation barely changed since last frame (huge CPU win!)
             if ((frontLocal - _lastAppliedFront).sqrMagnitude < 1.5e-7f

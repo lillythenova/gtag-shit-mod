@@ -16,7 +16,9 @@ namespace ShitBucketMod
         private class HandSlot
         {
             public bool IsLeft;
-            public bool WasGrabbing;
+            public bool PrevGrip;
+            public bool PrevTrigger;
+            public int GrabSource; // 0 = none, 1 = Grip, 2 = Trigger
             public GameObject HeldTurd;
             public FloppyShitBody HeldFloppy;
             public float HeldScale = 1f;
@@ -31,6 +33,7 @@ namespace ShitBucketMod
 
             public void RecordPosition(Vector3 worldPos, float now)
             {
+                if (!RigHelper.IsFinite(worldPos)) return;
                 _posHistory[_idx] = worldPos;
                 _timeHistory[_idx] = now;
                 _idx = (_idx + 1) % HistorySize;
@@ -53,6 +56,7 @@ namespace ShitBucketMod
                         if (dt < 0.006f || dt > 0.09f) continue;
 
                         Vector3 v = (_posHistory[newest] - _posHistory[prev]) / dt;
+                        if (!RigHelper.IsFinite(v)) continue;
                         float magSq = v.sqrMagnitude;
                         if (magSq > bestMagSq)
                         {
@@ -71,7 +75,7 @@ namespace ShitBucketMod
                         if (tracker != null)
                         {
                             Vector3 gtVel = tracker.GetAverageVelocity(true, 0.055f, false);
-                            if (gtVel.sqrMagnitude > bestMagSq)
+                            if (RigHelper.IsFinite(gtVel) && gtVel.sqrMagnitude > bestMagSq)
                             {
                                 bestVel = gtVel;
                             }
@@ -80,7 +84,7 @@ namespace ShitBucketMod
                 }
                 catch (Exception) { }
 
-                return bestVel;
+                return RigHelper.IsFinite(bestVel) ? bestVel : Vector3.zero;
             }
 
             public void DropHeldVisual()
@@ -92,12 +96,14 @@ namespace ShitBucketMod
                     HeldFloppy = null;
                     HeldEatenProgress = 0f;
                 }
+                GrabSource = 0;
             }
         }
 
         private readonly HandSlot _left = new HandSlot { IsLeft = true };
         private readonly HandSlot _right = new HandSlot { IsLeft = false };
         private readonly Dictionary<long, GameObject> _remoteHeldTurds = new Dictionary<long, GameObject>();
+        private float _nextRemoteCleanupTime;
 
         public bool IsHoldingLeft => _left.HeldTurd != null;
         public bool IsHoldingRight => _right.HeldTurd != null;
@@ -128,6 +134,34 @@ namespace ShitBucketMod
 
             UpdateHand(_left, blockScoop: false);
             UpdateHand(_right, blockScoop: placementBlocksRight);
+
+            if (_remoteHeldTurds.Count > 0 && Time.time >= _nextRemoteCleanupTime)
+            {
+                _nextRemoteCleanupTime = Time.time + 1.0f;
+                PruneInactiveRemoteHeld();
+            }
+        }
+
+        private void PruneInactiveRemoteHeld()
+        {
+            List<long> stale = null;
+            foreach (var kv in _remoteHeldTurds)
+            {
+                if (kv.Value == null || !kv.Value.activeInHierarchy)
+                {
+                    if (stale == null) stale = new List<long>();
+                    stale.Add(kv.Key);
+                }
+            }
+            if (stale != null)
+            {
+                for (int i = 0; i < stale.Count; i++)
+                {
+                    long k = stale[i];
+                    if (_remoteHeldTurds.TryGetValue(k, out GameObject go) && go != null) Destroy(go);
+                    _remoteHeldTurds.Remove(k);
+                }
+            }
         }
 
         private void ReleaseSilent(HandSlot slot)
@@ -147,10 +181,48 @@ namespace ShitBucketMod
             Vector3 palmWorldPos = handBone.TransformPoint(RigHelper.GetFistHoldLocalPos(slot.IsLeft));
             slot.RecordPosition(palmWorldPos, Time.time);
 
-            bool grabbingNow = IsGrabPressed(slot.IsLeft);
+            GetGrabInputs(slot.IsLeft, out bool gripDown, out bool triggerDown);
+            GrabInputMode mode = ModConfig.GrabButton != null ? ModConfig.GrabButton.Value : GrabInputMode.Grip;
 
-            // Scoop shit directly into the closed gorilla fist when pressing grip near a bucket (OR a stacked poop pile!)
-            if (!blockScoop && grabbingNow && !slot.WasGrabbing && slot.HeldTurd == null)
+            bool freshGrip = gripDown && !slot.PrevGrip;
+            bool freshTrigger = triggerDown && !slot.PrevTrigger;
+
+            bool wantsScoop = false;
+            int scoopSource = 0;
+            if (mode == GrabInputMode.Grip)
+            {
+                wantsScoop = freshGrip;
+                scoopSource = 1;
+            }
+            else if (mode == GrabInputMode.Trigger)
+            {
+                wantsScoop = freshTrigger;
+                scoopSource = 2;
+            }
+            else
+            {
+                // Either mode: a fresh press of EITHER button scoops even if the other finger is already resting on its button!
+                if (freshGrip) { wantsScoop = true; scoopSource = 1; }
+                else if (freshTrigger) { wantsScoop = true; scoopSource = 2; }
+            }
+
+            bool holdingStillPressed;
+            if (mode == GrabInputMode.Grip)
+            {
+                holdingStillPressed = gripDown;
+            }
+            else if (mode == GrabInputMode.Trigger)
+            {
+                holdingStillPressed = triggerDown;
+            }
+            else
+            {
+                // Release immediately when the button that actually grabbed the shit is let go!
+                holdingStillPressed = slot.GrabSource == 1 ? gripDown : (slot.GrabSource == 2 ? triggerDown : (gripDown || triggerDown));
+            }
+
+            // Scoop shit directly into the closed gorilla fist when pressing grab near a bucket (OR a stacked poop pile!)
+            if (!blockScoop && wantsScoop && slot.HeldTurd == null)
             {
                 ShitBucket bucket = null;
                 if (BucketManager.Instance != null)
@@ -161,27 +233,28 @@ namespace ShitBucketMod
 
                 if (bucket != null)
                 {
-                    ScoopShitIntoPalm(slot, handBone, bucket.BucketScale, bucket);
+                    ScoopShitIntoPalm(slot, handBone, bucket.BucketScale, bucket, scoopSource);
                 }
                 else
                 {
                     SplatEffect pile = SplatEffect.FindScoopablePileInRange(palmWorldPos, 0.24f);
                     if (pile != null && pile.TryScoopFromPile())
                     {
-                        ScoopShitIntoPalm(slot, handBone, 1.0f, null);
+                        ScoopShitIntoPalm(slot, handBone, 1.0f, null, scoopSource);
                     }
                 }
             }
-            // Throw on release
-            else if (!grabbingNow && slot.WasGrabbing && slot.HeldTurd != null)
+            // Throw immediately whenever the holding button is released (never trapped by stale WasGrabbing state!)
+            else if (!holdingStillPressed && slot.HeldTurd != null)
             {
                 ThrowHeldShit(slot, handBone);
             }
 
-            slot.WasGrabbing = grabbingNow;
+            slot.PrevGrip = gripDown;
+            slot.PrevTrigger = triggerDown;
         }
 
-        private void ScoopShitIntoPalm(HandSlot slot, Transform handBone, float bucketScale, ShitBucket bucket)
+        private void ScoopShitIntoPalm(HandSlot slot, Transform handBone, float bucketScale, ShitBucket bucket, int grabSource)
         {
             ModAssets.EnsureInitialized();
             SnowballBlockPatch.ClearActiveSnowballInHand(slot.IsLeft);
@@ -210,6 +283,7 @@ namespace ShitBucketMod
             slot.HeldFloppy = floppy;
             slot.HeldScale = s;
             slot.HeldEatenProgress = 0f;
+            slot.GrabSource = grabSource;
 
             // Touching shit immediately stains this hand!
             if (HandStainController.Instance != null)
@@ -232,21 +306,31 @@ namespace ShitBucketMod
         {
             Vector3 palmWorldPos = handBone.TransformPoint(RigHelper.GetFistHoldLocalPos(slot.IsLeft));
             Vector3 launchPos = slot.HeldTurd != null ? slot.HeldTurd.transform.position : palmWorldPos;
+            if (!RigHelper.IsFinite(launchPos)) launchPos = palmWorldPos;
             float scale = slot.HeldScale * Mathf.Clamp(1f - slot.HeldEatenProgress * 0.55f, 0.45f, 1f);
             slot.DropHeldVisual();
 
-            Vector3 handVel = slot.ComputeThrowVelocity(palmWorldPos, Time.time);
+            Vector3 handWorldVel = slot.ComputeThrowVelocity(palmWorldPos, Time.time);
             float mult = ModConfig.ThrowForceMultiplier != null ? ModConfig.ThrowForceMultiplier.Value : 1.15f;
 
-            // Inherit full real gorilla body momentum (true Newtonian throwing while moving/jumping!)
-            Vector3 bodyVel = GTPlayer.Instance != null ? GTPlayer.Instance.InstantaneousVelocity : Vector3.zero;
-            Vector3 launchVel = handVel * mult + bodyVel;
+            // handWorldVel is already in world space — scale only relative arm swing so body velocity isn't double-counted!
+            Vector3 bodyVel = Vector3.zero;
+            try
+            {
+                if (GTPlayer.Instance != null && RigHelper.IsFinite(GTPlayer.Instance.InstantaneousVelocity))
+                    bodyVel = GTPlayer.Instance.InstantaneousVelocity;
+            }
+            catch (Exception) { }
+
+            Vector3 relArmVel = handWorldVel - bodyVel;
+            Vector3 launchVel = relArmVel * mult + bodyVel;
 
             // Gentle hand release drops straight down right where your hand is so you can place & pile up shit cleanly!
-            if (handVel.sqrMagnitude < 0.45f && bodyVel.sqrMagnitude < 0.45f)
+            if (relArmVel.sqrMagnitude < 0.45f && bodyVel.sqrMagnitude < 0.45f)
             {
-                launchVel = handVel * 0.5f + Vector3.down * 0.35f;
+                launchVel = handWorldVel * 0.5f + Vector3.down * 0.35f;
             }
+            if (!RigHelper.IsFinite(launchVel)) launchVel = Vector3.down * 0.5f;
             launchVel = Vector3.ClampMagnitude(launchVel, 30f);
 
             ShitProjectile.Launch(launchPos, launchVel, scale, isLocalThrow: true, wasLeftHand: slot.IsLeft);
@@ -259,7 +343,7 @@ namespace ShitBucketMod
             if (NetworkSync.Instance != null)
             {
                 NetworkSync.Instance.BroadcastHoldState(slot.IsLeft, false, 1f);
-                NetworkSync.Instance.BroadcastThrowShit(launchPos, launchVel, scale);
+                NetworkSync.Instance.BroadcastThrowShit(launchPos, launchVel, scale, slot.IsLeft);
             }
         }
 
@@ -353,6 +437,35 @@ namespace ShitBucketMod
             _remoteHeldTurds[key] = turd;
         }
 
+        public void ClearRemoteHeldForThrow(int actorNumber, Vector3 throwPos, bool hasHandFlag, bool isLeft)
+        {
+            if (hasHandFlag)
+            {
+                SetRemoteHeldState(actorNumber, isLeft, false, 1f);
+                return;
+            }
+
+            long keyL = ((long)actorNumber << 1) | 1L;
+            long keyR = ((long)actorNumber << 1);
+            bool hasL = _remoteHeldTurds.TryGetValue(keyL, out GameObject goL) && goL != null;
+            bool hasR = _remoteHeldTurds.TryGetValue(keyR, out GameObject goR) && goR != null;
+
+            if (hasL && hasR)
+            {
+                float dL = (goL.transform.position - throwPos).sqrMagnitude;
+                float dR = (goR.transform.position - throwPos).sqrMagnitude;
+                SetRemoteHeldState(actorNumber, dL <= dR, false, 1f);
+            }
+            else if (hasL)
+            {
+                SetRemoteHeldState(actorNumber, true, false, 1f);
+            }
+            else if (hasR)
+            {
+                SetRemoteHeldState(actorNumber, false, false, 1f);
+            }
+        }
+
         public void ClearAllRemoteHeld()
         {
             foreach (var kv in _remoteHeldTurds)
@@ -362,22 +475,18 @@ namespace ShitBucketMod
             _remoteHeldTurds.Clear();
         }
 
-        private static bool IsGrabPressed(bool isLeft)
+        private static void GetGrabInputs(bool isLeft, out bool gripDown, out bool triggerDown)
         {
-            if (ControllerInputPoller.instance == null) return false;
+            if (ControllerInputPoller.instance == null)
+            {
+                gripDown = false;
+                triggerDown = false;
+                return;
+            }
             float grip = isLeft ? ControllerInputPoller.instance.leftControllerGripFloat : ControllerInputPoller.instance.rightControllerGripFloat;
             float index = isLeft ? ControllerInputPoller.instance.leftControllerIndexFloat : ControllerInputPoller.instance.rightControllerIndexFloat;
-
-            GrabInputMode mode = ModConfig.GrabButton != null ? ModConfig.GrabButton.Value : GrabInputMode.Grip;
-            switch (mode)
-            {
-                case GrabInputMode.Grip:
-                    return grip > 0.52f;
-                case GrabInputMode.Trigger:
-                    return index > 0.52f;
-                default:
-                    return grip > 0.52f || index > 0.52f;
-            }
+            gripDown = grip > 0.52f;
+            triggerDown = index > 0.52f;
         }
 
         private void OnDestroy()
