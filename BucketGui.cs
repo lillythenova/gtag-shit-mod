@@ -337,7 +337,7 @@ namespace ShitBucketMod
             {
                 if (ModConfig.ShowMiniButtonWhenHidden != null && ModConfig.ShowMiniButtonWhenHidden.Value)
                 {
-                    if (GUI.Button(new Rect(14f, 14f, 152f, 26f), "Shit Bucket  [F8]", _miniBadgeStyle))
+                    if (GUI.Button(new Rect(14f, 14f, 152f, 26f), "GTag Shit Mod  [F8]", _miniBadgeStyle))
                     {
                         _showWindow = true;
                     }
@@ -357,7 +357,7 @@ namespace ShitBucketMod
 
             // Clean mod-menu header
             GUILayout.BeginHorizontal();
-            GUILayout.Label("SHIT BUCKET", _titleStyle, GUILayout.ExpandWidth(false));
+            GUILayout.Label("GTAG SHIT MOD", _titleStyle, GUILayout.ExpandWidth(false));
             GUILayout.Label($"v{Plugin.PluginVersion}", _versionStyle, GUILayout.ExpandWidth(false));
             GUILayout.FlexibleSpace();
 
