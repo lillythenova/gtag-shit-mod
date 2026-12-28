@@ -20,7 +20,8 @@ namespace ShitBucketMod
         private Transform _bucketsRoot;
         private int _nextBucketNumber = 1;
 
-        public static string SaveFilePath => Path.Combine(Paths.ConfigPath, "ShitBucketMod_Buckets.txt");
+        public static string SaveFilePath => Path.Combine(Paths.ConfigPath, "GTagShitMod_Buckets.txt");
+        private static string LegacySaveFilePath => Path.Combine(Paths.ConfigPath, "ShitBucketMod_Buckets.txt");
 
         private void Awake()
         {
@@ -304,7 +305,7 @@ namespace ShitBucketMod
             try
             {
                 StringBuilder sb = new StringBuilder();
-                sb.AppendLine("# ShitBucketMod v2 saved buckets: id|label|x|y|z|rotX|rotY|rotZ|scale");
+                sb.AppendLine("# GTag Shit Mod v2 saved buckets: id|label|x|y|z|rotX|rotY|rotZ|scale");
                 int saved = 0;
                 for (int i = 0; i < Buckets.Count; i++)
                 {
@@ -340,13 +341,14 @@ namespace ShitBucketMod
         {
             try
             {
-                if (!File.Exists(SaveFilePath))
+                string loadPath = File.Exists(SaveFilePath) ? SaveFilePath : LegacySaveFilePath;
+                if (!File.Exists(loadPath))
                 {
                     LastStatusMessage = "No saved buckets file yet";
                     return;
                 }
 
-                string[] lines = File.ReadAllLines(SaveFilePath, Encoding.UTF8);
+                string[] lines = File.ReadAllLines(loadPath, Encoding.UTF8);
                 if (clearExisting) ClearAllBuckets(broadcast: false);
 
                 int count = 0;
@@ -381,7 +383,7 @@ namespace ShitBucketMod
                 LastStatusMessage = $"Loaded {count} saved bucket(s)";
                 if (Plugin.Log != null) Plugin.Log.LogInfo($"[BucketManager] Loaded {count} bucket(s) from {SaveFilePath}");
 
-                // Sync loaded buckets to any connected ShitBucketMod peers in this modded room!
+                // Sync loaded buckets to any connected GTag Shit Mod peers in this modded room!
                 if (count > 0 && NetworkSync.Instance != null)
                 {
                     NetworkSync.Instance.BroadcastAllMyBuckets();
