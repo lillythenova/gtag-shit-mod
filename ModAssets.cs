@@ -56,87 +56,112 @@ namespace ShitBucketMod
 
         public static void EnsureInitialized()
         {
-            if (Initialized) return;
+            if (Initialized
+                && BucketShellMesh != null
+                && PlacementRingMesh != null
+                && ShitMainMat != null
+                && LaserValidMat != null
+                && GhostValidMat != null
+                && HandShitCutoutMat != null)
+            {
+                return;
+            }
             Initialized = true;
 
-            Texture2D metalTex = CreateGalvanizedMetalTexture(256, 256);
-            Texture2D shitMainTex = CreateOrganicFecalTexture(256, 256, 101,
+            Texture2D whiteTex = Persist(CreateSolidWhiteTexture());
+            Texture2D metalTex = Persist(CreateGalvanizedMetalTexture(256, 256));
+            Texture2D shitMainTex = Persist(CreateOrganicFecalTexture(256, 256, 101,
                 new Color(0.27f, 0.145f, 0.055f),
-                new Color(0.145f, 0.075f, 0.025f));
-            Texture2D shitDarkTex = CreateOrganicFecalTexture(256, 256, 307,
+                new Color(0.145f, 0.075f, 0.025f)));
+            Texture2D shitDarkTex = Persist(CreateOrganicFecalTexture(256, 256, 307,
                 new Color(0.20f, 0.105f, 0.038f),
-                new Color(0.105f, 0.052f, 0.018f));
+                new Color(0.105f, 0.052f, 0.018f)));
 
-            Texture2D stainTex = CreateRealisticStainTexture(256);
-            Texture2D handCutoutTex = CreateHandShitCutoutTexture(256);
-            Texture2D wispTex = CreateSoftWispTexture(128);
-            Texture2D dropTex = CreateSoftDropTexture(64);
+            Texture2D stainTex = Persist(CreateRealisticStainTexture(256));
+            Texture2D handCutoutTex = Persist(CreateHandShitCutoutTexture(256));
+            Texture2D wispTex = Persist(CreateSoftWispTexture(128));
+            Texture2D dropTex = Persist(CreateSoftDropTexture(64));
 
-            BucketMetalMat = CreateSurfaceMaterial(new Color(0.76f, 0.78f, 0.80f), metalTex);
-            BucketRimMat = CreateSurfaceMaterial(new Color(0.56f, 0.59f, 0.62f), metalTex);
+            BucketMetalMat = Persist(CreateSurfaceMaterial(new Color(0.76f, 0.78f, 0.80f), metalTex));
+            BucketRimMat = Persist(CreateSurfaceMaterial(new Color(0.56f, 0.59f, 0.62f), metalTex));
 
-            ShitMainMat = CreateSurfaceMaterial(Color.white, shitMainTex);
-            ShitDarkMat = CreateSurfaceMaterial(Color.white, shitDarkTex);
-            ShitChunkParticleMat = CreateSurfaceMaterial(new Color(0.25f, 0.13f, 0.045f), shitDarkTex);
+            ShitMainMat = Persist(CreateSurfaceMaterial(Color.white, shitMainTex));
+            ShitDarkMat = Persist(CreateSurfaceMaterial(Color.white, shitDarkTex));
+            ShitChunkParticleMat = Persist(CreateSurfaceMaterial(new Color(0.25f, 0.13f, 0.045f), shitDarkTex));
 
-            StainDecalMat = CreateStainMaterial(new Color(0.26f, 0.135f, 0.045f, 0.94f), stainTex);
+            StainDecalMat = Persist(CreateStainMaterial(new Color(0.26f, 0.135f, 0.045f, 0.94f), stainTex));
             SmearWetMats = new[]
             {
-                CreateSmearBrushMat(CreateSmearBrushTexture(144, tier: 0, seed: 0.0f)),
-                CreateSmearBrushMat(CreateSmearBrushTexture(144, tier: 0, seed: 5.1f)),
-                CreateSmearBrushMat(CreateSmearBrushTexture(144, tier: 0, seed: 11.7f))
+                Persist(CreateSmearBrushMat(Persist(CreateSmearBrushTexture(144, tier: 0, seed: 0.0f)))),
+                Persist(CreateSmearBrushMat(Persist(CreateSmearBrushTexture(144, tier: 0, seed: 5.1f)))),
+                Persist(CreateSmearBrushMat(Persist(CreateSmearBrushTexture(144, tier: 0, seed: 11.7f))))
             };
             SmearMidMats = new[]
             {
-                CreateSmearBrushMat(CreateSmearBrushTexture(144, tier: 1, seed: 2.3f)),
-                CreateSmearBrushMat(CreateSmearBrushTexture(144, tier: 1, seed: 8.9f))
+                Persist(CreateSmearBrushMat(Persist(CreateSmearBrushTexture(144, tier: 1, seed: 2.3f)))),
+                Persist(CreateSmearBrushMat(Persist(CreateSmearBrushTexture(144, tier: 1, seed: 8.9f))))
             };
             SmearDryMats = new[]
             {
-                CreateSmearBrushMat(CreateSmearBrushTexture(144, tier: 2, seed: 4.1f)),
-                CreateSmearBrushMat(CreateSmearBrushTexture(144, tier: 2, seed: 13.4f))
+                Persist(CreateSmearBrushMat(Persist(CreateSmearBrushTexture(144, tier: 2, seed: 4.1f)))),
+                Persist(CreateSmearBrushMat(Persist(CreateSmearBrushTexture(144, tier: 2, seed: 13.4f))))
             };
-            HandShitCutoutMat = CreateUberCutoutMaterial(handCutoutTex, cutoff: 0.5f);
+            HandShitCutoutMat = Persist(CreateUberCutoutMaterial(handCutoutTex, cutoff: 0.5f));
 
-            GhostValidMat = CreateTransparentColorMat(new Color(0.24f, 0.90f, 0.44f, 0.34f));
-            GhostSlurryValidMat = CreateTransparentColorMat(new Color(0.38f, 0.65f, 0.24f, 0.48f));
-            GhostDeleteMat = CreateTransparentColorMat(new Color(1.00f, 0.42f, 0.14f, 0.46f));
-            GhostReticleValidMat = CreateTransparentColorMat(new Color(0.32f, 1.00f, 0.54f, 0.84f));
-            GhostReticleDeleteMat = CreateTransparentColorMat(new Color(1.00f, 0.44f, 0.14f, 0.90f));
-            LaserValidMat = CreateTransparentColorMat(new Color(0.30f, 0.98f, 0.52f, 0.78f));
-            LaserDeleteMat = CreateTransparentColorMat(new Color(1.00f, 0.48f, 0.14f, 0.85f));
-            LaserInvalidMat = CreateTransparentColorMat(new Color(0.95f, 0.28f, 0.25f, 0.65f));
+            GhostValidMat = Persist(CreateTransparentColorMat(new Color(0.24f, 0.90f, 0.44f, 0.34f), whiteTex));
+            GhostSlurryValidMat = Persist(CreateTransparentColorMat(new Color(0.38f, 0.65f, 0.24f, 0.48f), whiteTex));
+            GhostDeleteMat = Persist(CreateTransparentColorMat(new Color(1.00f, 0.42f, 0.14f, 0.46f), whiteTex));
+            GhostReticleValidMat = Persist(CreateTransparentColorMat(new Color(0.32f, 1.00f, 0.54f, 0.84f), whiteTex));
+            GhostReticleDeleteMat = Persist(CreateTransparentColorMat(new Color(1.00f, 0.44f, 0.14f, 0.90f), whiteTex));
+            LaserValidMat = Persist(CreateTransparentColorMat(new Color(0.30f, 0.98f, 0.52f, 0.82f), whiteTex));
+            LaserDeleteMat = Persist(CreateTransparentColorMat(new Color(1.00f, 0.48f, 0.14f, 0.88f), whiteTex));
+            LaserInvalidMat = Persist(CreateTransparentColorMat(new Color(0.95f, 0.28f, 0.25f, 0.72f), whiteTex));
 
-            StinkWispMat = CreateParticleMaterial(wispTex);
-            SalivaParticleMat = CreateParticleMaterial(dropTex);
+            StinkWispMat = Persist(CreateParticleMaterial(wispTex));
+            SalivaParticleMat = Persist(CreateParticleMaterial(dropTex));
 
-            // Lean procedural meshes optimized for 120Hz VR
-            BucketShellMesh = BuildBucketShellMesh(20, 0.185f, 0.265f, 0.42f);
-            BucketRimMesh = BuildTorusMesh(20, 8, 0.27f, 0.020f);
-            BucketHandleMesh = BuildHandleArcMesh(14, 6, 0.278f, 0.010f);
+            // Lean procedural meshes optimized for 120Hz VR (all marked HideAndDontSave so room UnloadUnusedAssets never destroys them!)
+            BucketShellMesh = Persist(BuildBucketShellMesh(20, 0.185f, 0.265f, 0.42f));
+            BucketRimMesh = Persist(BuildTorusMesh(20, 8, 0.27f, 0.020f));
+            BucketHandleMesh = Persist(BuildHandleArcMesh(14, 6, 0.278f, 0.010f));
             // Exact 20-seg match with BucketShellMesh: r=0.2485 sits +4.5mm past inner wall & 7.9mm inside outer wall.
-            BucketSlurryMesh = BuildSlurrySurfaceMesh(20, 8, 0.2485f, 0.088f);
+            BucketSlurryMesh = Persist(BuildSlurrySurfaceMesh(20, 8, 0.2485f, 0.088f));
 
-            RealisticTurdMesh = BuildRealisticTurdMesh(10, 14, 0.031f, 0.155f);
-            SplatterChunkMesh = BuildOrganicChunkMesh(6, 5, 0.020f);
-            Splat3DMesh = BuildCombined3DSplatMesh(18, 0.145f, 0.046f, concaveBack: 0.012f);
-            PileMoundMesh = BuildPileMoundMesh(22, 10, 0.145f, 0.052f);
-            WorldStainQuadMesh = BuildFlatQuadMesh(0.38f);
-            SmearUnitQuadMesh = BuildRectQuadMesh(1.0f, 1.0f);
-            SmearCurvedFaceQuadMesh = BuildCurvedFaceSmearQuadMesh(3, 3, 1.0f, 1.0f, 0.045f);
-            PlacementRingMesh = BuildPlacementReticleMesh(32, innerR: 0.245f, outerR: 0.295f);
+            RealisticTurdMesh = Persist(BuildRealisticTurdMesh(10, 14, 0.031f, 0.155f));
+            SplatterChunkMesh = Persist(BuildOrganicChunkMesh(6, 5, 0.020f));
+            Splat3DMesh = Persist(BuildCombined3DSplatMesh(18, 0.145f, 0.046f, concaveBack: 0.012f));
+            PileMoundMesh = Persist(BuildPileMoundMesh(22, 10, 0.145f, 0.052f));
+            WorldStainQuadMesh = Persist(BuildFlatQuadMesh(0.38f));
+            SmearUnitQuadMesh = Persist(BuildRectQuadMesh(1.0f, 1.0f));
+            SmearCurvedFaceQuadMesh = Persist(BuildCurvedFaceSmearQuadMesh(3, 3, 1.0f, 1.0f, 0.045f));
+            PlacementRingMesh = Persist(BuildPlacementReticleMesh(32, innerR: 0.245f, outerR: 0.295f));
             SoftSmearBlobMeshes = new[]
             {
-                BuildSoftSmearBlobMesh(0, 22, 7, peakZ: 0.0062f, bendDepth: 0f),
-                BuildSoftSmearBlobMesh(1, 22, 7, peakZ: 0.0058f, bendDepth: 0f),
-                BuildSoftSmearBlobMesh(2, 22, 7, peakZ: 0.0066f, bendDepth: 0f)
+                Persist(BuildSoftSmearBlobMesh(0, 22, 7, peakZ: 0.0062f, bendDepth: 0f)),
+                Persist(BuildSoftSmearBlobMesh(1, 22, 7, peakZ: 0.0058f, bendDepth: 0f)),
+                Persist(BuildSoftSmearBlobMesh(2, 22, 7, peakZ: 0.0066f, bendDepth: 0f))
             };
             SoftSmearBlobCurvedMeshes = new[]
             {
-                BuildSoftSmearBlobMesh(0, 22, 7, peakZ: 0.0050f, bendDepth: 0.0085f),
-                BuildSoftSmearBlobMesh(1, 22, 7, peakZ: 0.0046f, bendDepth: 0.0085f),
-                BuildSoftSmearBlobMesh(2, 22, 7, peakZ: 0.0054f, bendDepth: 0.0085f)
+                Persist(BuildSoftSmearBlobMesh(0, 22, 7, peakZ: 0.0050f, bendDepth: 0.0085f)),
+                Persist(BuildSoftSmearBlobMesh(1, 22, 7, peakZ: 0.0046f, bendDepth: 0.0085f)),
+                Persist(BuildSoftSmearBlobMesh(2, 22, 7, peakZ: 0.0054f, bendDepth: 0.0085f))
             };
+        }
+
+        private static T Persist<T>(T obj) where T : UnityEngine.Object
+        {
+            if (obj != null) obj.hideFlags = HideFlags.HideAndDontSave;
+            return obj;
+        }
+
+        private static Texture2D CreateSolidWhiteTexture()
+        {
+            Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            Color[] px = { Color.white, Color.white, Color.white, Color.white };
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
         }
 
         public static void OverrideRealAudioClips(
@@ -261,13 +286,18 @@ namespace ShitBucketMod
             return mat;
         }
 
-        private static Material CreateTransparentColorMat(Color color)
+        private static Material CreateTransparentColorMat(Color color, Texture2D whiteTex)
         {
             Shader s = Shader.Find("Sprites/Default") ?? Shader.Find("UI/Default") ?? FindLitShader();
             Material mat = new Material(s);
             mat.color = color;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            if (whiteTex != null)
+            {
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", whiteTex);
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", whiteTex);
+            }
             mat.renderQueue = 3010;
             return mat;
         }

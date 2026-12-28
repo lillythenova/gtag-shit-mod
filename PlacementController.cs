@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using GorillaLocomotion;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.XR;
 
 namespace ShitBucketMod
 {
@@ -24,6 +25,7 @@ namespace ShitBucketMod
         public ShitBucket HighlightedBucket { get; private set; }
 
         private const int LaserSegments = 14;
+        private static readonly RaycastHit[] RayHits = new RaycastHit[16];
 
         private GameObject _ghostRoot;
         private Transform _ghostBucketVisual;
@@ -233,9 +235,15 @@ namespace ShitBucketMod
                 if (isVrRay)
                 {
                     UpdateCurvedLaser(rayOrigin, rayDir, beamEnd);
-                    _laserLine.sharedMaterial = HighlightedBucket != null
+                    Material laserMat = HighlightedBucket != null
                         ? ModAssets.LaserDeleteMat
                         : (HasValidTarget ? ModAssets.LaserValidMat : ModAssets.LaserInvalidMat);
+                    _laserLine.sharedMaterial = laserMat;
+                    Color beamCol = HighlightedBucket != null
+                        ? new Color(1.00f, 0.48f, 0.14f, 0.88f)
+                        : (HasValidTarget ? new Color(0.30f, 0.98f, 0.52f, 0.82f) : new Color(0.95f, 0.28f, 0.25f, 0.72f));
+                    _laserLine.startColor = beamCol;
+                    _laserLine.endColor = beamCol;
                 }
             }
         }
@@ -381,49 +389,62 @@ namespace ShitBucketMod
 
         private static bool RaycastPlacementSurface(Vector3 origin, Vector3 dir, float maxDist, out RaycastHit bestHit)
         {
-            int gtMask = BucketManager.GetGroundLayerMask();
-            if (Physics.Raycast(origin, dir, out bestHit, maxDist, gtMask, QueryTriggerInteraction.Ignore))
+            if (TryFilteredRaycast(origin, dir, maxDist, BucketManager.GetGroundLayerMask(), out bestHit))
             {
                 return true;
             }
-            int broadMask = ~(1 << 2);
-            RaycastHit[] hits = Physics.RaycastAll(origin, dir, maxDist, broadMask, QueryTriggerInteraction.Ignore);
+            return TryFilteredRaycast(origin, dir, maxDist, ~(1 << 2), out bestHit);
+        }
+
+        private static bool TryFilteredRaycast(Vector3 origin, Vector3 dir, float maxDist, int mask, out RaycastHit bestHit)
+        {
+            bestHit = default;
+            int count = Physics.RaycastNonAlloc(origin, dir, RayHits, maxDist, mask, QueryTriggerInteraction.Ignore);
             float closest = float.MaxValue;
             bool found = false;
-            bestHit = default;
-            for (int i = 0; i < hits.Length; i++)
+            for (int i = 0; i < count; i++)
             {
-                Collider col = hits[i].collider;
-                if (col == null || IsLocalPlayerCollider(col)) continue;
-                if (hits[i].distance < closest)
+                Collider col = RayHits[i].collider;
+                if (col == null || col.isTrigger || IsIgnoredPlacementCollider(col)) continue;
+                if (RayHits[i].distance < closest)
                 {
-                    closest = hits[i].distance;
-                    bestHit = hits[i];
+                    closest = RayHits[i].distance;
+                    bestHit = RayHits[i];
                     found = true;
                 }
             }
             return found;
         }
 
-        private static bool IsLocalPlayerCollider(Collider col)
+        private static bool IsIgnoredPlacementCollider(Collider col)
         {
             if (GTPlayer.Instance != null && col.transform.IsChildOf(GTPlayer.Instance.transform)) return true;
-            if (GorillaTagger.Instance != null && GorillaTagger.Instance.offlineVRRig != null
-                && col.transform.IsChildOf(GorillaTagger.Instance.offlineVRRig.transform)) return true;
+            if (GorillaTagger.Instance != null)
+            {
+                if (col.transform.IsChildOf(GorillaTagger.Instance.transform)) return true;
+                if (GorillaTagger.Instance.offlineVRRig != null && col.transform.IsChildOf(GorillaTagger.Instance.offlineVRRig.transform)) return true;
+            }
+            if (col.GetComponentInParent<VRRig>() != null) return true;
             return false;
         }
 
         private static bool TryGetLaserAimRay(out Vector3 origin, out Vector3 dir, out bool isVrRay)
         {
-            if (ControllerInputPoller.instance != null && ControllerInputPoller.instance.rightControllerIsValid)
+            bool vrActive = (ControllerInputPoller.instance != null
+                    && (ControllerInputPoller.instance.rightControllerIsValid || ControllerInputPoller.instance.leftControllerIsValid))
+                || InputDevices.GetDeviceAtXRNode(XRNode.RightHand).isValid
+                || InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
+
+            if (vrActive)
             {
                 Transform ctrl = null;
                 if (GTPlayer.Instance != null) ctrl = GTPlayer.Instance.GetControllerTransform(false);
                 if (ctrl == null && GorillaTagger.Instance != null) ctrl = GorillaTagger.Instance.rightHandTransform;
-                if (ctrl != null)
+                if (ctrl == null) ctrl = RigHelper.GetLocalHandBone(false);
+                if (ctrl != null && RigHelper.IsFinite(ctrl.position) && ctrl.forward.sqrMagnitude > 0.01f)
                 {
                     origin = ctrl.position + ctrl.forward * 0.06f;
-                    dir = ctrl.forward;
+                    dir = ctrl.forward.normalized;
                     isVrRay = true;
                     return true;
                 }
@@ -445,10 +466,16 @@ namespace ShitBucketMod
 
         private void EnsureVisuals()
         {
-            if (_ghostRoot != null) return;
             ModAssets.EnsureInitialized();
+            if (_ghostRoot != null && _laserLine != null && _airDot != null) return;
+
+            if (_ghostRoot != null) Destroy(_ghostRoot);
+            if (_airDot != null) Destroy(_airDot);
+            if (_laserLine != null) Destroy(_laserLine.gameObject);
 
             _ghostRoot = new GameObject("ShitBucketPlacementHologram");
+            _ghostRoot.transform.SetParent(transform, false);
+            _ghostRoot.layer = 0;
 
             // 1. Crisp rotating ground footprint reticle ring
             GameObject reticle = new GameObject("GhostReticleRing");
@@ -496,6 +523,8 @@ namespace ShitBucketMod
             // Subtle open-air laser tip dot (only visible when aiming at sky/out-of-range)
             _airDot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             _airDot.name = "ShitBucketLaserAirDot";
+            _airDot.transform.SetParent(transform, false);
+            _airDot.layer = 0;
             Destroy(_airDot.GetComponent<Collider>());
             _airDot.transform.localScale = Vector3.one * 0.030f;
             MeshRenderer airMr = _airDot.GetComponent<MeshRenderer>();
@@ -505,13 +534,17 @@ namespace ShitBucketMod
 
             GameObject laserObj = new GameObject("ShitBucketPlacementLaser");
             laserObj.transform.SetParent(transform, false);
+            laserObj.layer = 0;
             _laserLine = laserObj.AddComponent<LineRenderer>();
             _laserLine.positionCount = LaserSegments;
+            _laserLine.widthMultiplier = 1f;
             _laserLine.startWidth = 0.011f;
             _laserLine.endWidth = 0.0035f;
             _laserLine.useWorldSpace = true;
             _laserLine.numCapVertices = 4;
             _laserLine.sharedMaterial = ModAssets.LaserValidMat;
+            _laserLine.startColor = new Color(0.30f, 0.98f, 0.52f, 0.82f);
+            _laserLine.endColor = new Color(0.30f, 0.98f, 0.52f, 0.82f);
             _laserLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _laserLine.receiveShadows = false;
         }
