@@ -13,22 +13,36 @@ permissions:
 
 jobs:
   build:
-    # The runner must have Gorilla Tag, BepInEx 5, and Utilla installed.
-    # Game and mod dependency DLLs stay on the runner and are not bundled.
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
 
     steps:
-      - name: Check out source
+      - name: Check out mod source
         uses: actions/checkout@v4
 
-      - name: Build mod
-        env:
-          GORILLA_TAG_DIR: ${{ vars.GORILLA_TAG_DIR }}
+      - name: Check out private game dependencies
+        uses: actions/checkout@v4
+        with:
+          repository: lillythenova/gtag-shit-mod-deps
+          token: ${{ secrets.DEPS_REPO_TOKEN }}
+          path: private-deps
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Prepare dependency folder
         run: |
-          if [ -z "$GORILLA_TAG_DIR" ]; then
-            echo "Set the GORILLA_TAG_DIR repository variable to the Gorilla Tag install path on this runner."
+          if [ ! -f private-deps/game-deps.zip ]; then
+            echo "Missing game-deps.zip in the private dependency repository."
             exit 1
           fi
+          mkdir -p "$RUNNER_TEMP/gtag-game"
+          unzip -q private-deps/game-deps.zip -d "$RUNNER_TEMP/gtag-game"
+          echo "GORILLA_TAG_DIR=$RUNNER_TEMP/gtag-game" >> "$GITHUB_ENV"
+
+      - name: Build mod
+        run: |
           chmod +x ./build.sh
           ./build.sh
 
