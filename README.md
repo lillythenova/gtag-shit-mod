@@ -14,7 +14,7 @@ A BepInEx 5 mod for Gorilla Tag.
 ## Install
 
 1. Install BepInEx 5 and Utilla for Gorilla Tag.
-2. Download `ShitBucketMod.dll` from [Releases](../../releases).
+2. Download `GTagShitMod.dll` from [Releases](../../releases).
 3. Put the DLL in `Gorilla Tag/BepInEx/plugins/`.
 4. Start the game.
 
@@ -44,7 +44,7 @@ If the game is installed somewhere else:
 GORILLA_TAG_DIR="/path/to/Gorilla Tag" ./build.sh
 ```
 
-The script writes the compiled DLL to `bin/Release/ShitBucketMod.dll` and copies it into the game's BepInEx plugins folder.
+The script writes the compiled DLL to `bin/Release/GTagShitMod.dll` and copies it into the game's BepInEx plugins folder.
 
 ## License
 
