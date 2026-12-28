@@ -1,0 +1,56 @@
+name: Build mod
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # The runner must have Gorilla Tag, BepInEx 5, and Utilla installed.
+    # Keep game and mod dependency DLLs on the runner; don't commit them here.
+    runs-on: [self-hosted, linux, x64]
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build mod
+        env:
+          GORILLA_TAG_DIR: ${{ vars.GORILLA_TAG_DIR }}
+        run: |
+          if [ -z "$GORILLA_TAG_DIR" ]; then
+            echo "Set the GORILLA_TAG_DIR repository variable to the Gorilla Tag install path on this runner."
+            exit 1
+          fi
+          chmod +x ./build.sh
+          ./build.sh
+
+      - name: Package release files
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          mkdir -p release
+          cp bin/Release/ShitBucketMod.dll release/
+          cd release
+          zip ShitBucketMod.zip ShitBucketMod.dll
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShitBucketMod
+          path: bin/Release/ShitBucketMod.dll
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            bin/Release/ShitBucketMod.dll
+            release/ShitBucketMod.zip
