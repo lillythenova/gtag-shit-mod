@@ -669,7 +669,7 @@ namespace ShitBucketMod
 
             if (!fromNetwork && NetworkSync.Instance != null && Time.time >= _nextLickNetSendTime)
             {
-                _nextLickNetSendTime = Time.time + 0.25f;
+                _nextLickNetSendTime = Time.time + 0.35f;
                 NetworkSync.Instance.BroadcastLickStain(StainId, Cleanliness);
             }
             return false;

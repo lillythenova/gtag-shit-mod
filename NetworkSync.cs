@@ -50,11 +50,11 @@ namespace ShitBucketMod
         private int _autoDiscoveryAttempts;
         private float _nextRoomActorScanTime;
 
-        // Token-bucket rate limiter: max 16 packets/sec, burst 20 (well below Photon's 50/sec ceiling; reserves 4 tokens for critical hold/throw/impact ops)
-        private float _sendTokens = 16f;
-        private const float TokensPerSecond = 16f;
-        private const float MaxTokens = 20f;
-        private const float StreamReserveTokens = 4f;
+        // Strict G2-compliant token-bucket rate limiter: max 8 packets/sec, burst 10 (reserves 3 tokens for critical hold/throw/impact ops)
+        private float _sendTokens = 8f;
+        private const float TokensPerSecond = 8f;
+        private const float MaxTokens = 10f;
+        private const float StreamReserveTokens = 3f;
 
         // Delayed full-state sync queue when joining/welcoming a new mod peer or pacing critical events
         private readonly Queue<Action> _syncQueue = new Queue<Action>();
@@ -143,10 +143,10 @@ namespace ShitBucketMod
                 }
             }
 
-            // Pace queued state sync bursts smoothly (~10/sec)
+            // Pace queued state sync bursts smoothly (~6/sec)
             if (inModdedNow && _syncQueue.Count > 0 && Time.time >= _nextQueuedSendTime && _sendTokens >= 1f)
             {
-                _nextQueuedSendTime = Time.time + 0.10f;
+                _nextQueuedSendTime = Time.time + 0.16f;
                 Action sendAction = _syncQueue.Dequeue();
                 try { sendAction?.Invoke(); } catch (Exception) { }
             }

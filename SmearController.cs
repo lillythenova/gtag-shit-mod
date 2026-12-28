@@ -223,7 +223,7 @@ namespace ShitBucketMod
 
                 if (NetworkSync.Instance != null && (!continueExisting || Time.time >= state.NextNetSendTime))
                 {
-                    state.NextNetSendTime = Time.time + 0.14f;
+                    state.NextNetSendTime = Time.time + 0.25f;
                     NetworkSync.Instance.BroadcastAppendWorldSmear(state.ActiveStroke.StrokeId, hitPoint, hitNormal, wipeDir, width, supply, alpha);
                 }
 
@@ -374,7 +374,7 @@ namespace ShitBucketMod
 
             if (actor >= 0 && NetworkSync.Instance != null && (!continueExisting || Time.time >= state.NextNetSendTime))
             {
-                state.NextNetSendTime = Time.time + 0.14f;
+                state.NextNetSendTime = Time.time + 0.25f;
                 Vector3 localPos = bone.InverseTransformPoint(worldPos);
                 Vector3 localNorm = bone.InverseTransformDirection(worldNorm).normalized;
                 Vector3 localWipe = bone.InverseTransformDirection(wipeDir).normalized;
