@@ -24,8 +24,8 @@ A BepInEx 5 mod for Gorilla Tag.
 |---|---|---|
 | Open menu | — | F8 / Insert |
 | Toggle placement | B + Y | P |
-| Place bucket | Right Trigger / A | F9 |
-| Delete bucket / undo | Left Trigger | Backspace / Delete |
+| Place bucket | Right Trigger + A | F9 |
+| Delete bucket / undo | Left Trigger + X | Backspace / Delete |
 | Rotate / resize preview | Left Grip + Left Stick | Q / E and [ / ] |
 | Scoop / throw | Grip | — |
 | Clean hands | Bring hands to mouth | Hold L |
