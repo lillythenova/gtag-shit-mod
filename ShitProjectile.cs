@@ -19,18 +19,6 @@ namespace ShitBucketMod
         {
             public Transform HandL;
             public Transform HandR;
-            public Transform Index1L;
-            public Transform Index1R;
-            public Transform Index2L;
-            public Transform Index2R;
-            public Transform Middle1L;
-            public Transform Middle1R;
-            public Transform Middle2L;
-            public Transform Middle2R;
-            public Transform Thumb1L;
-            public Transform Thumb1R;
-            public Transform Thumb2L;
-            public Transform Thumb2R;
             public Transform Head;
             public Transform BodyPivot;
         }
@@ -43,65 +31,11 @@ namespace ShitBucketMod
 
         // Exact palm skin surface from gorilla_new m_BonesAABB (X = ∓0.0508, Y = +0.046, Z = +0.005)!
         public static Vector3 GetPalmStainLocalPos(bool isLeft) => new Vector3(isLeft ? -0.051f : 0.051f, 0.046f, 0.005f);
-        public static Quaternion GetPalmStainLocalRot(bool isLeft) => Quaternion.LookRotation(isLeft ? Vector3.left : Vector3.right, Vector3.up);
         public static Vector3 GetPalmInwardLocalDir(bool isLeft) => isLeft ? Vector3.left : Vector3.right;
 
-        // Exact palm-side finger pads on f_index.02, f_middle.02, and thumb.02
-        public static Vector3 GetFingerPadLocalPos(bool isLeft) => new Vector3(isLeft ? 0.015f : -0.015f, 0.013f, 0.000f);
-        public static Quaternion GetFingerPadLocalRot(bool isLeft) => Quaternion.LookRotation(isLeft ? Vector3.right : Vector3.left, Vector3.up);
-
-        public static Vector3 GetThumbPadLocalPos(bool isLeft) => new Vector3(0.000f, 0.012f, 0.013f);
-        public static Quaternion GetThumbPadLocalRot(bool isLeft) => Quaternion.LookRotation(Vector3.forward, Vector3.up);
-
         public static Vector3 HeadCenterLocalOffset => new Vector3(0f, 0.130f, 0.025f);
-        public static Vector3 HeadEllipsoidRadii => new Vector3(0.146f, 0.152f, 0.158f);
         public static Vector3 BodyCenterLocalOffset => new Vector3(0f, -0.2225f, -0.0116f);
-        public static Vector3 BodyEllipsoidRadii => new Vector3(0.185f, 0.215f, 0.172f);
         public static Vector3 HandCenterLocalOffset(bool isLeft) => new Vector3(isLeft ? -0.012f : 0.012f, 0.046f, 0.005f);
-
-        /// <summary>
-        /// Projects a world point onto the exact outer skin ellipsoid of a Gorilla Tag head or torso
-        /// (verified from gorilla_new m_BonesAABB so smears & splats NEVER clip inside the snout or chest!).
-        /// </summary>
-        public static bool TryProjectPointOntoBoneEllipsoid(
-            Transform bone,
-            Vector3 localCenter,
-            Vector3 localRadii,
-            float touchMarginWorld,
-            Vector3 worldPoint,
-            out Vector3 surfaceWorldPoint,
-            out Vector3 surfaceWorldNormal)
-        {
-            surfaceWorldPoint = Vector3.zero;
-            surfaceWorldNormal = Vector3.up;
-            if (bone == null) return false;
-
-            Vector3 localPt = bone.InverseTransformPoint(worldPoint);
-            Vector3 v = localPt - localCenter;
-
-            float invScale = 1f / Mathf.Max(0.25f, Mathf.Abs(bone.lossyScale.x));
-            float m = touchMarginWorld * invScale;
-
-            float rxTouch = localRadii.x + m;
-            float ryTouch = localRadii.y + m;
-            float rzTouch = localRadii.z + m;
-
-            Vector3 uTouch = new Vector3(v.x / rxTouch, v.y / ryTouch, v.z / rzTouch);
-            if (uTouch.sqrMagnitude > 1f) return false;
-
-            // Project cleanly onto exact outer ellipsoid surface (proud by +4mm so it never buries in fur/snout)
-            Vector3 u = new Vector3(v.x / localRadii.x, v.y / localRadii.y, v.z / localRadii.z);
-            float uMag = u.magnitude;
-            Vector3 uDir = uMag > 1e-4f ? (u / uMag) : Vector3.forward;
-
-            Vector3 surfLocal = localCenter + new Vector3(uDir.x * localRadii.x, uDir.y * localRadii.y, uDir.z * localRadii.z);
-            Vector3 normLocal = new Vector3(uDir.x / localRadii.x, uDir.y / localRadii.y, uDir.z / localRadii.z).normalized;
-            surfLocal += normLocal * (0.004f * invScale);
-
-            surfaceWorldPoint = bone.TransformPoint(surfLocal);
-            surfaceWorldNormal = bone.TransformDirection(normLocal).normalized;
-            return true;
-        }
 
         public static MappedRigBones GetMappedBones(VRRig rig)
         {
@@ -124,18 +58,6 @@ namespace ShitBucketMod
             {
                 HandL = handL,
                 HandR = handR,
-                Index1L = handL != null ? handL.Find("palm.01.L/f_index.01.L") : null,
-                Index1R = handR != null ? handR.Find("palm.01.R/f_index.01.R") : null,
-                Index2L = handL != null ? handL.Find("palm.01.L/f_index.01.L/f_index.02.L") : null,
-                Index2R = handR != null ? handR.Find("palm.01.R/f_index.01.R/f_index.02.R") : null,
-                Middle1L = handL != null ? handL.Find("palm.02.L/f_middle.01.L") : null,
-                Middle1R = handR != null ? handR.Find("palm.02.R/f_middle.01.R") : null,
-                Middle2L = handL != null ? handL.Find("palm.02.L/f_middle.01.L/f_middle.02.L") : null,
-                Middle2R = handR != null ? handR.Find("palm.02.R/f_middle.01.R/f_middle.02.R") : null,
-                Thumb1L = handL != null ? handL.Find("palm.01.L/thumb.01.L") : null,
-                Thumb1R = handR != null ? handR.Find("palm.01.R/thumb.01.R") : null,
-                Thumb2L = handL != null ? handL.Find("palm.01.L/thumb.01.L/thumb.02.L") : null,
-                Thumb2R = handR != null ? handR.Find("palm.01.R/thumb.01.R/thumb.02.R") : null,
                 Head = root.Find("rig/head")
                        ?? (rig.head != null ? rig.head.rigTarget : null)
                        ?? rig.headConstraint,
@@ -178,13 +100,6 @@ namespace ShitBucketMod
             Transform handBone = GetLocalHandBone(isLeft);
             if (handBone == null) return Vector3.zero;
             return handBone.TransformPoint(GetPalmStainLocalPos(isLeft));
-        }
-
-        public static Vector3 GetLocalPalmInwardNormalWorld(bool isLeft)
-        {
-            Transform handBone = GetLocalHandBone(isLeft);
-            if (handBone == null) return Vector3.up;
-            return handBone.TransformDirection(GetPalmInwardLocalDir(isLeft)).normalized;
         }
 
         public static Transform GetRigHandBone(VRRig rig, bool isLeft)

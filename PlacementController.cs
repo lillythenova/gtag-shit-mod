@@ -22,7 +22,6 @@ namespace ShitBucketMod
         public float PreviewYaw { get; set; }
         public bool HasValidTarget { get; private set; }
         public ShitBucket HighlightedBucket { get; private set; }
-        public string AimStatus { get; private set; } = "";
 
         private const int LaserSegments = 14;
 
@@ -69,7 +68,6 @@ namespace ShitBucketMod
                 HighlightedBucket = null;
                 HasValidTarget = false;
                 _hasSmoothedPose = false;
-                AimStatus = "";
                 return;
             }
 
@@ -143,7 +141,6 @@ namespace ShitBucketMod
                 HasValidTarget = false;
                 HighlightedBucket = null;
                 _hasSmoothedPose = false;
-                AimStatus = "No aim source";
                 return;
             }
 
@@ -170,7 +167,6 @@ namespace ShitBucketMod
                 }
 
                 beamEnd = HighlightedBucket.GrabCenter;
-                AimStatus = $"Aiming at {HighlightedBucket.Label} (Left Trigger + X / Backspace to delete)";
             }
             else if (hitSurface)
             {
@@ -215,14 +211,12 @@ namespace ShitBucketMod
                 }
 
                 beamEnd = _smoothedPos + _smoothedRot * (Vector3.up * (0.04f * _smoothedScale));
-                AimStatus = $"Ready ({hit.distance:F1}m) — Hold Right Trigger + A to place";
             }
             else
             {
                 HasValidTarget = false;
                 _hasSmoothedPose = false;
                 _ghostRoot.SetActive(false);
-                AimStatus = "Point laser at floor, branch, or ground";
             }
 
             if (_airDot != null)

@@ -62,23 +62,6 @@ namespace ShitBucketMod
             }
         }
 
-        public static string GetRoomStatusLabel()
-        {
-            try
-            {
-                if (NetworkSystem.Instance == null || !NetworkSystem.Instance.InRoom)
-                {
-                    return "Offline";
-                }
-                string room = NetworkSystem.Instance.RoomName ?? "Room";
-                return IsSafeModdedLobby ? $"Modded ({room})" : $"Room ({room})";
-            }
-            catch (Exception)
-            {
-                return "Offline";
-            }
-        }
-
         private void Awake()
         {
             Log = Logger;

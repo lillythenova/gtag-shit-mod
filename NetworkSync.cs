@@ -61,14 +61,6 @@ namespace ShitBucketMod
 
         public int ConnectedModPeerCount => _modPeers.Count;
 
-        public string GetNetworkStatusText()
-        {
-            if (ModConfig.SyncOverPhoton == null || !ModConfig.SyncOverPhoton.Value) return "Sync Off";
-            if (!PhotonNetwork.InRoom) return "Offline";
-            if (!Plugin.IsSafeModdedLobby) return "Local Only (Non-Modded Room — 0 Packets Sent)";
-            return $"Modded Sync Active ({_modPeers.Count} peer{(_modPeers.Count == 1 ? "" : "s")})";
-        }
-
         private void Awake()
         {
             Instance = this;

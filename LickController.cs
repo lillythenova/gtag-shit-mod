@@ -18,9 +18,6 @@ namespace ShitBucketMod
         public static int TotalStainsLicked { get; set; }
         public static int TotalHandsLickedClean { get; set; }
 
-        public bool IsLocalLickingNow { get; private set; }
-        public string LocalLickTargetLabel { get; private set; } = "";
-
         private float _localSlurpCooldown;
         private bool _wasLocalLicking;
         private Vector3 _prevLickedHandPos;
@@ -39,8 +36,6 @@ namespace ShitBucketMod
         {
             if (!Plugin.IsModActiveNow)
             {
-                IsLocalLickingNow = false;
-                LocalLickTargetLabel = "";
                 _hadPrevLickedHand = false;
                 return;
             }
@@ -55,8 +50,6 @@ namespace ShitBucketMod
         private void UpdateLocalLicking(float dt)
         {
             bool wasLickingBefore = _wasLocalLicking;
-            IsLocalLickingNow = false;
-            LocalLickTargetLabel = "";
 
             if (!TryGetLocalMouthPose(out Vector3 headPos, out Vector3 mouthPos, out Vector3 headFwd))
             {
@@ -97,9 +90,7 @@ namespace ShitBucketMod
 
                 if (HandStainController.Instance.TryLickLocalHands(headPos, headFwd, mouthPos, lickRate * dt * 1.15f * motionBoost, desktopForce: false, out Vector3 handPos, out bool wasLeft, out bool handClean))
                 {
-                    IsLocalLickingNow = true;
                     _wasLocalLicking = true;
-                    LocalLickTargetLabel = wasLeft ? "Left Hand" : "Right Hand";
                     _prevLickedHandPos = handPos;
                     _hadPrevLickedHand = true;
 
@@ -121,9 +112,7 @@ namespace ShitBucketMod
             // 2. Lick held turd when brought right to your lips (<= 13.5cm & in front of face)
             if (HandGrabController.Instance != null && HandGrabController.Instance.TryLickHeldShit(headPos, headFwd, mouthPos, lickRate * dt * 1.25f))
             {
-                IsLocalLickingNow = true;
                 _wasLocalLicking = true;
-                LocalLickTargetLabel = "Held Shit";
                 PlayLocalLickFeedback(mouthPos, false, onlyOneHand: false, immediate: !wasLickingBefore);
                 return;
             }
@@ -135,20 +124,16 @@ namespace ShitBucketMod
             if (target == null && desktopLickHeld)
             {
                 target = FindLookedAtStain(mouthPos, headFwd, 2.8f);
-                if (target == null && TryLickLookedAtSmearStroke(mouthPos, headFwd, 2.8f, lickRate * dt * 1.5f, out Vector3 aimedSmearPos, out bool aimedPlayer))
+                if (target == null && TryLickLookedAtSmearStroke(mouthPos, headFwd, 2.8f, lickRate * dt * 1.5f, out Vector3 aimedSmearPos, out _))
                 {
-                    IsLocalLickingNow = true;
                     _wasLocalLicking = true;
-                    LocalLickTargetLabel = aimedPlayer ? "Player Smear" : "Smear";
                     PlayLocalLickFeedback(aimedSmearPos, false, onlyOneHand: false, immediate: !wasLickingBefore);
                     return;
                 }
                 if (target == null && HandStainController.Instance != null
                     && HandStainController.Instance.TryLickLocalHands(headPos, headFwd, mouthPos, lickRate * dt * 1.25f, desktopForce: true, out Vector3 dHandPos, out bool dLeft, out bool dClean))
                 {
-                    IsLocalLickingNow = true;
                     _wasLocalLicking = true;
-                    LocalLickTargetLabel = dLeft ? "Left Hand" : "Right Hand";
                     if (dClean)
                     {
                         TotalHandsLickedClean++;
@@ -164,20 +149,16 @@ namespace ShitBucketMod
 
             if (target != null)
             {
-                IsLocalLickingNow = true;
                 _wasLocalLicking = true;
-                LocalLickTargetLabel = target.IsPlayerStain ? "Player Stain" : (target.PileCount > 1 ? "Shit Pile" : "Surface Stain");
                 target.ApplyLick(lickRate * dt * headMotionBoost, mouthPos, fromNetwork: false);
                 PlayLocalLickFeedback(target.PileTopWorldPos, false, onlyOneHand: false, immediate: !wasLickingBefore);
                 return;
             }
 
             // 4b. Lick continuous lit 3D SmearStrokes directly with your mouth when close & facing the smear!
-            if (TryLickNearbySmearStroke(headPos, headFwd, mouthPos, lickRadius, lickRate * dt * 1.55f * headMotionBoost, ignoreAttachedToRig: null, out Vector3 smearedPos, out bool wasPlayerSmear))
+            if (TryLickNearbySmearStroke(headPos, headFwd, mouthPos, lickRadius, lickRate * dt * 1.55f * headMotionBoost, ignoreAttachedToRig: null, out Vector3 smearedPos, out _))
             {
-                IsLocalLickingNow = true;
                 _wasLocalLicking = true;
-                LocalLickTargetLabel = wasPlayerSmear ? "Player Smear" : "Smear";
                 PlayLocalLickFeedback(smearedPos, false, onlyOneHand: false, immediate: !wasLickingBefore);
                 return;
             }
@@ -253,40 +234,6 @@ namespace ShitBucketMod
                 }
             }
             catch (Exception) { }
-        }
-
-        public void TriggerDesktopQuickLick()
-        {
-            if (!Plugin.IsModActiveNow) return;
-            if (!TryGetLocalMouthPose(out Vector3 headPos, out Vector3 mouthPos, out Vector3 headFwd)) return;
-
-            if (HandStainController.Instance != null
-                && HandStainController.Instance.TryLickLocalHands(headPos, headFwd, mouthPos, 0.38f, desktopForce: true, out Vector3 handPos, out _, out bool cleaned))
-            {
-                if (cleaned)
-                {
-                    TotalHandsLickedClean++;
-                    ModAssets.PlayRandomSoundAt(ModAssets.CleanWipeClips, handPos, 0.95f, 1.12f, 0.78f);
-                }
-                else
-                {
-                    ModAssets.PlayRandomSoundAt(ModAssets.LickClips, handPos, 0.90f, 1.14f, 0.88f);
-                }
-                return;
-            }
-
-            SplatEffect target = FindLookedAtStain(mouthPos, headFwd, 3.8f);
-            if (target != null)
-            {
-                target.ApplyLick(0.38f, mouthPos, fromNetwork: false);
-                ModAssets.PlayRandomSoundAt(ModAssets.LickClips, target.transform.position, 0.90f, 1.14f, 0.88f);
-                return;
-            }
-
-            if (TryLickLookedAtSmearStroke(mouthPos, headFwd, 3.8f, 0.55f, out Vector3 smearPos, out _))
-            {
-                ModAssets.PlayRandomSoundAt(ModAssets.LickClips, smearPos, 0.90f, 1.14f, 0.88f);
-            }
         }
 
         private static bool TryLickLookedAtSmearStroke(Vector3 origin, Vector3 forward, float maxDist, float cleanAmount, out Vector3 hitPos, out bool isPlayerSmear)

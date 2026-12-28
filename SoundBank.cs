@@ -78,15 +78,6 @@ namespace ShitBucketMod
             }
         }
 
-        public string GetStatusSummary()
-        {
-            if (LoadedCustomCount > 0)
-            {
-                return $"{LoadedCustomCount} custom override(s) + {LoadedEmbeddedCount} embedded SFX";
-            }
-            return $"{LoadedEmbeddedCount} embedded real SFX (built into DLL)";
-        }
-
         private void LoadEmbeddedWavResources()
         {
             foreach (var list in _embeddedClips.Values) list.Clear();
@@ -228,22 +219,6 @@ namespace ShitBucketMod
                 ResolveCategory(SoundCategory.Lick, ModAssets.LickClips),
                 ResolveCategory(SoundCategory.Clean, ModAssets.CleanWipeClips),
                 ResolveCategory(SoundCategory.Bucket, ModAssets.PlaceBucketClips));
-        }
-
-        public void PlayPreview(SoundCategory cat)
-        {
-            Vector3 pos = Vector3.zero;
-            if (BucketManager.TryGetPlayerHead(out Vector3 headPos, out _)) pos = headPos;
-            switch (cat)
-            {
-                case SoundCategory.Scoop: ModAssets.PlayRandomSoundAt(ModAssets.ScoopClips, pos, 0.94f, 1.08f, 1f); break;
-                case SoundCategory.Throw: ModAssets.PlayRandomSoundAt(ModAssets.ThrowClips, pos, 0.94f, 1.08f, 1f); break;
-                case SoundCategory.Splat: ModAssets.PlayRandomSoundAt(ModAssets.SplatClips, pos, 0.94f, 1.08f, 1f); break;
-                case SoundCategory.Flop: ModAssets.PlayRandomSoundAt(ModAssets.WetFlopClips, pos, 0.94f, 1.08f, 1f); break;
-                case SoundCategory.Lick: ModAssets.PlayRandomSoundAt(ModAssets.LickClips, pos, 0.94f, 1.08f, 1f); break;
-                case SoundCategory.Clean: ModAssets.PlayRandomSoundAt(ModAssets.CleanWipeClips, pos, 0.95f, 1.08f, 1f); break;
-                case SoundCategory.Bucket: ModAssets.PlayRandomSoundAt(ModAssets.PlaceBucketClips, pos, 0.95f, 1.08f, 1f); break;
-            }
         }
 
         private static byte[] ReadAllBytes(Stream stream)

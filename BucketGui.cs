@@ -35,9 +35,11 @@ namespace ShitBucketMod
         private GUIStyle _sliderTrackStyle;
         private GUIStyle _sliderThumbStyle;
         private GUIStyle _miniBadgeStyle;
+        private Texture2D _windowBgTex;
+        private Texture2D _cardBgTex;
         private Texture2D _accentBarTex;
-        private Texture2D _dividerTex;
         private Texture2D _crosshairTex;
+        private readonly System.Collections.Generic.List<Texture2D> _ownedTextures = new System.Collections.Generic.List<Texture2D>();
         private bool _stylesReady;
 
         private void Awake()
@@ -67,14 +69,15 @@ namespace ShitBucketMod
 
         private void EnsureStyles()
         {
-            if (_stylesReady) return;
+            if (_stylesReady && _windowBgTex != null && _cardBgTex != null && _accentBarTex != null && _crosshairTex != null) return;
             _stylesReady = true;
+            _ownedTextures.Clear();
 
-            Texture2D winBg = MakeRoundedTex(24, 8,
+            _windowBgTex = MakeRoundedTex(24, 8,
                 new Color(0.11f, 0.10f, 0.095f, 0.96f),
                 new Color(0.085f, 0.078f, 0.074f, 0.97f),
                 new Color(0.28f, 0.23f, 0.19f, 0.85f));
-            Texture2D cardBg = MakeRoundedTex(20, 6,
+            _cardBgTex = MakeRoundedTex(20, 6,
                 new Color(0.155f, 0.140f, 0.128f, 0.94f),
                 new Color(0.135f, 0.122f, 0.112f, 0.94f),
                 new Color(0.24f, 0.20f, 0.17f, 0.70f));
@@ -133,17 +136,15 @@ namespace ShitBucketMod
                 new Color(0.98f, 0.82f, 0.56f, 1f));
 
             _accentBarTex = MakeSolidTex(new Color(0.72f, 0.44f, 0.18f, 0.95f));
-            _dividerTex = MakeSolidTex(new Color(0.28f, 0.24f, 0.20f, 0.55f));
             _crosshairTex = MakeSolidTex(new Color(0.35f, 1f, 0.48f, 0.9f));
 
             _windowStyle = new GUIStyle(GUI.skin.window);
-            _windowStyle.normal.background = winBg;
-            _windowStyle.onNormal.background = winBg;
+            ApplyUniformBackground(_windowStyle, _windowBgTex);
             _windowStyle.border = new RectOffset(8, 8, 8, 8);
             _windowStyle.padding = new RectOffset(12, 12, 10, 10);
 
             _cardStyle = new GUIStyle(GUI.skin.box);
-            _cardStyle.normal.background = cardBg;
+            ApplyUniformBackground(_cardStyle, _cardBgTex);
             _cardStyle.border = new RectOffset(6, 6, 6, 6);
             _cardStyle.padding = new RectOffset(10, 10, 8, 8);
             _cardStyle.margin = new RectOffset(0, 0, 0, 7);
@@ -182,38 +183,30 @@ namespace ShitBucketMod
             _valueRightStyle.normal.textColor = new Color(0.95f, 0.78f, 0.52f);
 
             _btnStyle = new GUIStyle(GUI.skin.button);
-            _btnStyle.normal.background = btnNormal;
-            _btnStyle.hover.background = btnHover;
-            _btnStyle.active.background = primNormal;
+            ApplyButtonBackgrounds(_btnStyle, btnNormal, btnHover, primNormal);
             _btnStyle.border = new RectOffset(5, 5, 5, 5);
             _btnStyle.normal.textColor = new Color(0.95f, 0.93f, 0.90f);
             _btnStyle.hover.textColor = Color.white;
             _btnStyle.active.textColor = Color.white;
+            _btnStyle.focused.textColor = Color.white;
             _btnStyle.fontSize = 12;
             _btnStyle.fontStyle = FontStyle.Bold;
             _btnStyle.fixedHeight = 28f;
 
             _primaryBtnStyle = new GUIStyle(_btnStyle);
-            _primaryBtnStyle.normal.background = primNormal;
-            _primaryBtnStyle.hover.background = primHover;
-            _primaryBtnStyle.active.background = primNormal;
+            ApplyButtonBackgrounds(_primaryBtnStyle, primNormal, primHover, primNormal);
             _primaryBtnStyle.normal.textColor = Color.white;
 
             _activeBtnStyle = new GUIStyle(_btnStyle);
-            _activeBtnStyle.normal.background = greenNormal;
-            _activeBtnStyle.hover.background = greenHover;
-            _activeBtnStyle.active.background = greenNormal;
+            ApplyButtonBackgrounds(_activeBtnStyle, greenNormal, greenHover, greenNormal);
             _activeBtnStyle.normal.textColor = Color.white;
 
             _dangerBtnStyle = new GUIStyle(_btnStyle);
-            _dangerBtnStyle.normal.background = redNormal;
-            _dangerBtnStyle.hover.background = redHover;
-            _dangerBtnStyle.active.background = redNormal;
+            ApplyButtonBackgrounds(_dangerBtnStyle, redNormal, redHover, redNormal);
             _dangerBtnStyle.normal.textColor = Color.white;
 
             _tabStyle = new GUIStyle(_btnStyle);
-            _tabStyle.normal.background = tabInactive;
-            _tabStyle.hover.background = btnNormal;
+            ApplyButtonBackgrounds(_tabStyle, tabInactive, btnNormal, btnNormal);
             _tabStyle.normal.textColor = new Color(0.72f, 0.67f, 0.62f);
             _tabStyle.fixedHeight = 26f;
 
@@ -232,46 +225,69 @@ namespace ShitBucketMod
             _pillOnStyle.fontSize = 11;
 
             _pillOffStyle = new GUIStyle(_btnStyle);
-            _pillOffStyle.normal.background = pillOffTex;
-            _pillOffStyle.hover.background = btnNormal;
+            ApplyButtonBackgrounds(_pillOffStyle, pillOffTex, btnNormal, btnNormal);
             _pillOffStyle.normal.textColor = new Color(0.68f, 0.64f, 0.60f);
             _pillOffStyle.fixedHeight = 22f;
             _pillOffStyle.fixedWidth = 48f;
             _pillOffStyle.fontSize = 11;
 
             _sliderTrackStyle = new GUIStyle(GUI.skin.horizontalSlider);
-            _sliderTrackStyle.normal.background = trackTex;
+            ApplyUniformBackground(_sliderTrackStyle, trackTex);
             _sliderTrackStyle.border = new RectOffset(3, 3, 3, 3);
             _sliderTrackStyle.fixedHeight = 8f;
             _sliderTrackStyle.margin = new RectOffset(2, 2, 6, 6);
 
             _sliderThumbStyle = new GUIStyle(GUI.skin.horizontalSliderThumb);
-            _sliderThumbStyle.normal.background = thumbTex;
-            _sliderThumbStyle.hover.background = thumbTex;
-            _sliderThumbStyle.active.background = thumbTex;
+            ApplyUniformBackground(_sliderThumbStyle, thumbTex);
             _sliderThumbStyle.border = new RectOffset(5, 5, 5, 5);
             _sliderThumbStyle.fixedWidth = 14f;
             _sliderThumbStyle.fixedHeight = 14f;
 
             _miniBadgeStyle = new GUIStyle(_btnStyle);
-            _miniBadgeStyle.normal.background = winBg;
-            _miniBadgeStyle.hover.background = primNormal;
+            ApplyButtonBackgrounds(_miniBadgeStyle, _windowBgTex, primNormal, primNormal);
             _miniBadgeStyle.normal.textColor = new Color(0.95f, 0.85f, 0.68f);
             _miniBadgeStyle.fontSize = 11;
             _miniBadgeStyle.fixedHeight = 26f;
         }
 
-        private static Texture2D MakeSolidTex(Color c)
+        private static void ApplyUniformBackground(GUIStyle style, Texture2D tex)
         {
-            Texture2D t = new Texture2D(1, 1);
+            style.normal.background = tex;
+            style.onNormal.background = tex;
+            style.hover.background = tex;
+            style.onHover.background = tex;
+            style.active.background = tex;
+            style.onActive.background = tex;
+            style.focused.background = tex;
+            style.onFocused.background = tex;
+        }
+
+        private static void ApplyButtonBackgrounds(GUIStyle style, Texture2D normal, Texture2D hover, Texture2D active)
+        {
+            style.normal.background = normal;
+            style.onNormal.background = normal;
+            style.focused.background = normal;
+            style.onFocused.background = normal;
+            style.hover.background = hover;
+            style.onHover.background = hover;
+            style.active.background = active;
+            style.onActive.background = active;
+        }
+
+        private Texture2D MakeSolidTex(Color c)
+        {
+            Texture2D t = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            t.hideFlags = HideFlags.HideAndDontSave;
             t.SetPixel(0, 0, c);
             t.Apply();
+            _ownedTextures.Add(t);
             return t;
         }
 
-        private static Texture2D MakeRoundedTex(int size, int radius, Color topCol, Color botCol, Color borderCol)
+        private Texture2D MakeRoundedTex(int size, int radius, Color topCol, Color botCol, Color borderCol)
         {
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.hideFlags = HideFlags.HideAndDontSave;
             float r = radius;
             for (int y = 0; y < size; y++)
             {
@@ -305,6 +321,7 @@ namespace ShitBucketMod
             }
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.Apply();
+            _ownedTextures.Add(tex);
             return tex;
         }
 
@@ -326,6 +343,13 @@ namespace ShitBucketMod
 
             EnsureStyles();
 
+            Color prevCol = GUI.color;
+            Color prevBg = GUI.backgroundColor;
+            Color prevContent = GUI.contentColor;
+            GUI.color = Color.white;
+            GUI.backgroundColor = Color.white;
+            GUI.contentColor = Color.white;
+
             if (PlacementController.Instance != null && PlacementController.Instance.PlacementModeActive)
             {
                 float cx = Screen.width * 0.5f;
@@ -342,16 +366,27 @@ namespace ShitBucketMod
                         _showWindow = true;
                     }
                 }
+                GUI.color = prevCol;
+                GUI.backgroundColor = prevBg;
+                GUI.contentColor = prevContent;
                 return;
             }
 
             _windowRect = GUI.Window(73914, _windowRect, DrawWindow, "", _windowStyle);
             _windowRect.x = Mathf.Clamp(_windowRect.x, 0f, Mathf.Max(0f, Screen.width - _windowRect.width));
             _windowRect.y = Mathf.Clamp(_windowRect.y, 0f, Mathf.Max(0f, Screen.height - _windowRect.height));
+
+            GUI.color = prevCol;
+            GUI.backgroundColor = prevBg;
+            GUI.contentColor = prevContent;
         }
 
         private void DrawWindow(int id)
         {
+            GUI.color = Color.white;
+            GUI.backgroundColor = Color.white;
+            GUI.contentColor = Color.white;
+
             // Subtle warm accent strip along top edge
             GUI.DrawTexture(new Rect(12f, 2f, _windowRect.width - 24f, 2f), _accentBarTex);
 
@@ -430,7 +465,7 @@ namespace ShitBucketMod
             if (pMode)
             {
                 GUILayout.Space(2f);
-                GUILayout.Label("VR: Trigger/A to place · Left Trigger to delete\nPC: F9 place · Q/E rotate · [ ] size", _mutedStyle);
+                GUILayout.Label("VR: Trigger+A to place · Left Trigger+X to delete\nPC: F9 place · Q/E rotate · [ ] size", _mutedStyle);
             }
 
             GUILayout.Space(5f);

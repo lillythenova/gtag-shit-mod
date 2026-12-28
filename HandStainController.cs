@@ -57,7 +57,6 @@ namespace ShitBucketMod
             public float TouchCooldown;
             public float WipeSoundCooldown;
             public float WipeHapticCooldown;
-            public bool NotifiedFullWet;
             public Vector3 PrevPalmPos;
             public bool HasPrevPalmPos;
 
@@ -71,10 +70,6 @@ namespace ShitBucketMod
 
         public float LeftHandStain => _localLeft.Level;
         public float RightHandStain => _localRight.Level;
-        public float LeftHandWetness => _localLeft.Wetness;
-        public float RightHandWetness => _localRight.Wetness;
-        public bool IsLocalWetWipingNow { get; private set; }
-        public string WetWipeTargetLabel { get; private set; } = "";
 
         public bool IsHandWetWiping(bool isLeft)
         {
@@ -91,9 +86,6 @@ namespace ShitBucketMod
 
         private void Update()
         {
-            IsLocalWetWipingNow = false;
-            WetWipeTargetLabel = "";
-
             if (!Plugin.IsModActiveNow)
             {
                 SetVisualActive(_localLeft, false);
@@ -132,7 +124,6 @@ namespace ShitBucketMod
             if (slot.Wetness > 0f)
             {
                 slot.Wetness = Mathf.Max(0f, slot.Wetness - 0.135f * dt);
-                if (slot.Wetness <= 0.18f) slot.NotifiedFullWet = false;
             }
 
             bool isHolding = HandGrabController.Instance != null
@@ -157,7 +148,6 @@ namespace ShitBucketMod
                 float cleanStep = lickRate * dt * 1.55f * motionBoost;
                 bool wipedAnything = false;
                 bool finishedAny = false;
-                string wipeLabel = "Wiping Floor/Wall";
 
                 for (int i = SmearStroke.ActiveStrokes.Count - 1; i >= 0; i--)
                 {
@@ -168,7 +158,6 @@ namespace ShitBucketMod
                     if (hitP || hitT)
                     {
                         wipedAnything = true;
-                        wipeLabel = st != null && st.IsPlayerSmear ? "Wiping Player Face" : "Wiping Smear";
                     }
                 }
 
@@ -177,7 +166,6 @@ namespace ShitBucketMod
                 {
                     finishedAny = target.ApplyLick(cleanStep, palmWorldPos, fromNetwork: false);
                     wipedAnything = true;
-                    wipeLabel = target.IsPlayerStain ? "Wiping Player Stain" : "Wiping Floor/Wall";
                 }
 
                 if (wipedAnything)
@@ -190,11 +178,7 @@ namespace ShitBucketMod
                     if (slot.Level >= 0.78f)
                     {
                         slot.Wetness = 0f;
-                        slot.NotifiedFullWet = false;
                     }
-
-                    IsLocalWetWipingNow = true;
-                    WetWipeTargetLabel = wipeLabel;
 
                     if (!finishedAny && slot.WipeSoundCooldown <= 0f)
                     {
@@ -235,7 +219,7 @@ namespace ShitBucketMod
                     for (int i = 0; i < SplatEffect.ActiveSplats.Count; i++)
                     {
                         SplatEffect s = SplatEffect.ActiveSplats[i];
-                        if (s == null || s.Cleanliness >= 0.80f || s.IsSmear) continue;
+                        if (s == null || s.Cleanliness >= 0.80f) continue;
                         float r = 0.11f + (s.PileCount > 1 ? s.PileRadius * 0.45f : 0f);
                         if (s.DistanceSqToPile(palmWorldPos) <= r * r)
                         {
@@ -300,7 +284,6 @@ namespace ShitBucketMod
             if (slot.Level > 0.28f)
             {
                 slot.Wetness = 0f;
-                slot.NotifiedFullWet = false;
             }
             slot.TouchCooldown = 0.40f;
 
@@ -353,75 +336,6 @@ namespace ShitBucketMod
             return false;
         }
 
-        public bool TryLickCleanHandToWet(
-            Vector3 headPos,
-            Vector3 headFwd,
-            Vector3 mouthPos,
-            float wetAmount,
-            bool desktopForce,
-            out Vector3 handPos,
-            out bool wasLeft,
-            out bool justBecameReady)
-        {
-            handPos = Vector3.zero;
-            wasLeft = false;
-            justBecameReady = false;
-
-            if (TryWetSingleCleanHand(_localLeft, isLeft: true, headPos, headFwd, mouthPos, wetAmount, desktopForce, out handPos, out justBecameReady))
-            {
-                wasLeft = true;
-                return true;
-            }
-            if (TryWetSingleCleanHand(_localRight, isLeft: false, headPos, headFwd, mouthPos, wetAmount, desktopForce, out handPos, out justBecameReady))
-            {
-                wasLeft = false;
-                return true;
-            }
-            return false;
-        }
-
-        private bool TryWetSingleCleanHand(
-            HandStainVisual slot,
-            bool isLeft,
-            Vector3 headPos,
-            Vector3 headFwd,
-            Vector3 mouthPos,
-            float wetAmount,
-            bool desktopForce,
-            out Vector3 handPos,
-            out bool justBecameReady)
-        {
-            handPos = Vector3.zero;
-            justBecameReady = false;
-            if (slot.Level > 0.08f) return false;
-            if (HandGrabController.Instance != null && (isLeft ? HandGrabController.Instance.IsHoldingLeft : HandGrabController.Instance.IsHoldingRight))
-                return false;
-            if (slot.Wetness >= 0.99f) return false;
-
-            Transform handBone = RigHelper.GetLocalHandBone(isLeft);
-            if (handBone == null) return false;
-
-            if (!desktopForce && !IsHandAtMouth(handBone, isLeft, headPos, headFwd, mouthPos, maxDist: 0.155f, out handPos))
-            {
-                return false;
-            }
-            if (desktopForce)
-            {
-                handPos = handBone.TransformPoint(RigHelper.GetPalmStainLocalPos(isLeft));
-            }
-
-            float prev = slot.Wetness;
-            slot.Wetness = Mathf.Clamp01(slot.Wetness + wetAmount);
-            if (!slot.NotifiedFullWet && prev < 0.72f && slot.Wetness >= 0.72f)
-            {
-                slot.NotifiedFullWet = true;
-                justBecameReady = true;
-            }
-
-            FxPool.EmitLickSplash(handPos, (mouthPos - handPos).normalized);
-            return true;
-        }
-
         private bool TryLickSingleHand(
             HandStainVisual slot,
             bool isLeft,
@@ -458,7 +372,6 @@ namespace ShitBucketMod
             {
                 slot.Level = 0f;
                 slot.Wetness = 0.80f;
-                slot.NotifiedFullWet = true;
                 slot.LastSentLevel = 0f;
                 finishedClean = true;
                 UpdateVisualAttachment(slot, localRig, isLeft);
@@ -496,8 +409,6 @@ namespace ShitBucketMod
             _localRight.Level = 0f;
             _localLeft.Wetness = 0f;
             _localRight.Wetness = 0f;
-            _localLeft.NotifiedFullWet = false;
-            _localRight.NotifiedFullWet = false;
             SetVisualActive(_localLeft, false);
             SetVisualActive(_localRight, false);
             if (NetworkSync.Instance != null)

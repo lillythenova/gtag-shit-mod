@@ -14,7 +14,6 @@ namespace ShitBucketMod
         public static BucketManager Instance { get; private set; }
 
         public readonly List<ShitBucket> Buckets = new List<ShitBucket>();
-        public string LastStatusMessage { get; private set; } = "Ready";
 
         private readonly Stack<string> _undoStack = new Stack<string>();
         private Transform _bucketsRoot;
@@ -62,7 +61,6 @@ namespace ShitBucketMod
         {
             if (!TryGetPlayerHead(out Vector3 headPos, out Vector3 headFwd))
             {
-                LastStatusMessage = "Player not ready yet!";
                 return null;
             }
 
@@ -73,21 +71,6 @@ namespace ShitBucketMod
             Vector3 candidate = headPos + flatFwd * 1.25f;
             Vector3 grounded = SnapToGround(candidate, headPos.y + 0.5f, 6f, out Vector3 normal);
             Quaternion rot = BuildSurfaceAlignedRotation(normal, Mathf.Atan2(-flatFwd.x, -flatFwd.z) * Mathf.Rad2Deg);
-            float scale = ModConfig.DefaultBucketScale != null ? ModConfig.DefaultBucketScale.Value : 1f;
-
-            return PlaceAtPose(grounded, rot, scale, customLabel);
-        }
-
-        public ShitBucket PlaceAtPlayerFeet(string customLabel = null)
-        {
-            if (!TryGetPlayerHead(out Vector3 headPos, out Vector3 headFwd))
-            {
-                LastStatusMessage = "Player not ready yet!";
-                return null;
-            }
-
-            Vector3 grounded = SnapToGround(headPos, headPos.y + 0.25f, 6f, out Vector3 normal);
-            Quaternion rot = BuildSurfaceAlignedRotation(normal, Mathf.Atan2(headFwd.x, headFwd.z) * Mathf.Rad2Deg);
             float scale = ModConfig.DefaultBucketScale != null ? ModConfig.DefaultBucketScale.Value : 1f;
 
             return PlaceAtPose(grounded, rot, scale, customLabel);
@@ -136,8 +119,7 @@ namespace ShitBucketMod
             {
                 ModAssets.PlayRandomSoundAt(ModAssets.PlaceBucketClips, pos, 0.92f, 1.08f, 0.45f);
             }
-            LastStatusMessage = $"Placed {label} at ({pos.x:F1}, {pos.y:F1}, {pos.z:F1})";
-            if (Plugin.Log != null) Plugin.Log.LogInfo($"[BucketManager] {LastStatusMessage} (scale {scale:F2}x, total {Buckets.Count})");
+            if (Plugin.Log != null) Plugin.Log.LogInfo($"[BucketManager] Placed {label} at ({pos.x:F1}, {pos.y:F1}, {pos.z:F1}) (scale {scale:F2}x, total {Buckets.Count})");
 
             if (broadcast && NetworkSync.Instance != null)
             {
@@ -155,7 +137,6 @@ namespace ShitBucketMod
                 if (b != null)
                 {
                     RemoveBucket(b, broadcast: true);
-                    LastStatusMessage = $"Undid {b.Label}";
                     return true;
                 }
             }
@@ -165,11 +146,9 @@ namespace ShitBucketMod
                 if (last != null)
                 {
                     RemoveBucket(last, broadcast: true);
-                    LastStatusMessage = $"Removed {last.Label}";
                     return true;
                 }
             }
-            LastStatusMessage = "Nothing to undo";
             return false;
         }
 
@@ -192,7 +171,6 @@ namespace ShitBucketMod
             {
                 NetworkSync.Instance.BroadcastPlaceBucket(bucket);
             }
-            LastStatusMessage = $"Moved {bucket.Label}";
             AutoSaveIfEnabled();
         }
 
@@ -200,14 +178,12 @@ namespace ShitBucketMod
         {
             if (bucket == null) return;
             string id = bucket.BucketId;
-            string label = bucket.Label;
             Buckets.Remove(bucket);
             Destroy(bucket.gameObject);
             if (broadcast && NetworkSync.Instance != null)
             {
                 NetworkSync.Instance.BroadcastRemoveBucket(id);
             }
-            LastStatusMessage = $"Removed {label}";
             if (broadcast) AutoSaveIfEnabled();
         }
 
@@ -229,7 +205,6 @@ namespace ShitBucketMod
             {
                 NetworkSync.Instance.BroadcastClearBuckets();
             }
-            LastStatusMessage = "Cleared all buckets";
             if (broadcast) AutoSaveIfEnabled();
         }
 
@@ -323,17 +298,11 @@ namespace ShitBucketMod
                 string dir = Path.GetDirectoryName(SaveFilePath);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                 File.WriteAllText(SaveFilePath, sb.ToString(), Encoding.UTF8);
-
-                if (!silent)
-                {
-                    LastStatusMessage = $"Saved {saved} bucket(s) to disk!";
-                }
                 if (Plugin.Log != null) Plugin.Log.LogInfo($"[BucketManager] Saved {saved} bucket(s) -> {SaveFilePath}");
             }
             catch (Exception ex)
             {
                 if (Plugin.Log != null) Plugin.Log.LogError($"Failed to save buckets: {ex}");
-                LastStatusMessage = "Save failed (check BepInEx log)";
             }
         }
 
@@ -344,7 +313,6 @@ namespace ShitBucketMod
                 string loadPath = File.Exists(SaveFilePath) ? SaveFilePath : LegacySaveFilePath;
                 if (!File.Exists(loadPath))
                 {
-                    LastStatusMessage = "No saved buckets file yet";
                     return;
                 }
 
@@ -380,8 +348,7 @@ namespace ShitBucketMod
                     count++;
                 }
 
-                LastStatusMessage = $"Loaded {count} saved bucket(s)";
-                if (Plugin.Log != null) Plugin.Log.LogInfo($"[BucketManager] Loaded {count} bucket(s) from {SaveFilePath}");
+                if (Plugin.Log != null) Plugin.Log.LogInfo($"[BucketManager] Loaded {count} bucket(s) from {loadPath}");
 
                 // Sync loaded buckets to any connected GTag Shit Mod peers in this modded room!
                 if (count > 0 && NetworkSync.Instance != null)
@@ -392,7 +359,6 @@ namespace ShitBucketMod
             catch (Exception ex)
             {
                 if (Plugin.Log != null) Plugin.Log.LogError($"Failed to load buckets: {ex}");
-                LastStatusMessage = "Load failed (check BepInEx log)";
             }
         }
 

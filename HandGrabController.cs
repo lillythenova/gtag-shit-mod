@@ -315,27 +315,6 @@ namespace ShitBucketMod
             return true;
         }
 
-        public void ThrowFromCamera(float speed = 13.5f)
-        {
-            if (!Plugin.IsModActiveNow) return;
-            if (!BucketManager.TryGetPlayerHead(out Vector3 headPos, out Vector3 headFwd)) return;
-
-            Vector3 startPos = headPos + headFwd * 0.42f - Vector3.up * 0.08f;
-            Vector3 vel = headFwd.normalized * speed + Vector3.up * 1.9f;
-            ShitProjectile.Launch(startPos, vel, 1.0f, isLocalThrow: true, wasLeftHand: false);
-
-            // Desktop throw also stains your right hand so you can test hand-licking too
-            if (HandStainController.Instance != null)
-            {
-                HandStainController.Instance.AddLocalHandStain(false, 0.85f, playSound: false);
-            }
-
-            if (NetworkSync.Instance != null)
-            {
-                NetworkSync.Instance.BroadcastThrowShit(startPos, vel, 1.0f);
-            }
-        }
-
         public void SetRemoteHeldState(int actorNumber, bool isLeft, bool isHolding, float scale)
         {
             long key = ((long)actorNumber << 1) | (isLeft ? 1L : 0L);

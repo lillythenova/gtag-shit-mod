@@ -36,6 +36,7 @@ public class ControllerInputPoller : MonoBehaviour
     public float rightControllerGripFloat;
     public bool leftControllerIsValid;
     public bool rightControllerIsValid;
+    public bool leftControllerPrimaryButton;
     public bool leftControllerSecondaryButton;
     public bool rightControllerPrimaryButton;
     public bool rightControllerSecondaryButton;

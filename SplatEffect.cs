@@ -35,7 +35,6 @@ namespace ShitBucketMod
         public string StainId { get; private set; }
         public float Cleanliness { get; private set; } // 0 = fresh stain/pile, 1 = completely cleaned
         public bool IsPlayerStain => Zone != PlayerStainZone.World;
-        public bool IsSmear { get; private set; }
         public PlayerStainZone Zone { get; private set; }
         public Transform AttachedRigBone => _attachedParent;
         public int TargetActorNumber { get; private set; } = -1;
@@ -168,7 +167,7 @@ namespace ShitBucketMod
             for (int i = 0; i < ActiveSplats.Count; i++)
             {
                 SplatEffect s = ActiveSplats[i];
-                if (s == null || s.IsPlayerStain || s.IsSmear || s._splat3DTransform == null || s.Cleanliness >= 0.85f) continue;
+                if (s == null || s.IsPlayerStain || s._splat3DTransform == null || s.Cleanliness >= 0.85f) continue;
 
                 // Must be on roughly the same floor/slope/wall orientation
                 if (Vector3.Dot(s._worldNormal, worldNormal) < 0.55f) continue;
@@ -195,7 +194,7 @@ namespace ShitBucketMod
             for (int i = 0; i < ActiveSplats.Count; i++)
             {
                 SplatEffect s = ActiveSplats[i];
-                if (s == null || !s.IsPlayerStain || s.IsSmear || s._attachedParent != bone || s.Cleanliness >= 0.85f) continue;
+                if (s == null || !s.IsPlayerStain || s._attachedParent != bone || s.Cleanliness >= 0.85f) continue;
                 if (s.PileCount >= MaxPlayerPileLayers) continue;
                 if ((s.transform.position - worldPoint).sqrMagnitude <= 0.13f * 0.13f)
                 {
@@ -227,7 +226,7 @@ namespace ShitBucketMod
             for (int i = 0; i < ActiveSplats.Count; i++)
             {
                 SplatEffect s = ActiveSplats[i];
-                if (s == null || s.IsPlayerStain || s.IsSmear || s._splat3DTransform == null || s.Cleanliness >= 0.85f) continue;
+                if (s == null || s.IsPlayerStain || s._splat3DTransform == null || s.Cleanliness >= 0.85f) continue;
 
                 // Only intercept taller piles (or close drops right onto a mound) so flat ground hits still align cleanly
                 float domeR = Mathf.Max(s.PileRadius * 0.92f, s.PileHeight * 0.62f);
@@ -261,7 +260,7 @@ namespace ShitBucketMod
             for (int i = 0; i < ActiveSplats.Count; i++)
             {
                 SplatEffect s = ActiveSplats[i];
-                if (s == null || s.IsPlayerStain || s.IsSmear || s.PileCount < 2 || s.Cleanliness >= 0.70f) continue;
+                if (s == null || s.IsPlayerStain || s.PileCount < 2 || s.Cleanliness >= 0.70f) continue;
                 float r = reach + s.PileRadius;
                 float dSq = (handPos - s.PileTopWorldPos).sqrMagnitude;
                 if (dSq <= r * r && dSq < bestDistSq)
@@ -457,124 +456,6 @@ namespace ShitBucketMod
                     nt.Transform.localRotation = Quaternion.LookRotation(dir, surfNormal) * Quaternion.Euler(nt.PitchJitter, 0f, 0f);
                 }
             }
-        }
-
-        public static SplatEffect SpawnSmearOnWorld(Vector3 point, Vector3 normal, Vector3 wipeDir, float scale = 1f, string customId = null)
-        {
-            Vector3 n = normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up;
-            Vector3 up = Vector3.ProjectOnPlane(wipeDir, n);
-            if (up.sqrMagnitude < 0.0001f) up = Mathf.Abs(n.y) < 0.9f ? Vector3.up : Vector3.forward;
-            up.Normalize();
-
-            return SpawnSmearInternal(
-                point + n * 0.006f,
-                Quaternion.LookRotation(n, up),
-                null,
-                n,
-                scale,
-                PlayerStainZone.World,
-                targetActorNumber: -1,
-                customId: customId);
-        }
-
-        public static SplatEffect SpawnSmearOnPlayer(
-            Transform rigBone,
-            Vector3 worldPoint,
-            Vector3 worldNormal,
-            Vector3 wipeDir,
-            PlayerStainZone zone,
-            int targetActorNumber,
-            float scale = 0.75f,
-            string customId = null)
-        {
-            Vector3 n = worldNormal.sqrMagnitude > 0.001f ? worldNormal.normalized : Vector3.forward;
-            Vector3 up = Vector3.ProjectOnPlane(wipeDir, n);
-            if (up.sqrMagnitude < 0.0001f) up = Vector3.up;
-            up.Normalize();
-
-            return SpawnSmearInternal(
-                worldPoint + n * 0.004f,
-                Quaternion.LookRotation(n, up),
-                rigBone,
-                n,
-                scale,
-                zone,
-                targetActorNumber: targetActorNumber,
-                customId: customId);
-        }
-
-        private static SplatEffect SpawnSmearInternal(
-            Vector3 worldPos,
-            Quaternion worldRot,
-            Transform parent,
-            Vector3 worldNormal,
-            float scale,
-            PlayerStainZone zone,
-            int targetActorNumber,
-            string customId)
-        {
-            ModAssets.EnsureInitialized();
-
-            if (!string.IsNullOrEmpty(customId))
-            {
-                SplatEffect dup = FindById(customId);
-                if (dup != null) return dup;
-            }
-
-            int maxSplats = ModConfig.MaxSplats != null ? Mathf.Max(50, ModConfig.MaxSplats.Value) : 1000;
-            while (ActiveSplats.Count >= maxSplats)
-            {
-                SplatEffect oldest = ActiveSplats[0];
-                ActiveSplats.RemoveAt(0);
-                if (oldest != null) Destroy(oldest.gameObject);
-            }
-
-            string id = string.IsNullOrEmpty(customId) ? Guid.NewGuid().ToString("N").Substring(0, 8) : customId;
-            bool isPlayer = zone != PlayerStainZone.World;
-
-            GameObject go = new GameObject(isPlayer ? $"PlayerSmear_{id}" : $"WorldSmear_{id}");
-            go.transform.position = worldPos;
-            go.transform.rotation = worldRot;
-            if (parent != null) go.transform.SetParent(parent, true);
-
-            go.AddComponent<MeshFilter>().sharedMesh = ModAssets.SmearStreakQuadMesh;
-            MeshRenderer mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = ModAssets.SmearStreakMat;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
-
-            SplatEffect splat = go.AddComponent<SplatEffect>();
-            splat.StainId = id;
-            splat.IsSmear = true;
-            splat.Zone = zone;
-            splat.TargetActorNumber = targetActorNumber;
-            splat._baseScale = scale;
-            splat._attachedParent = parent;
-            splat._smearRenderer = mr;
-            splat._worldNormal = worldNormal;
-            splat._localNormal = parent != null ? parent.InverseTransformDirection(worldNormal).normalized : worldNormal;
-            splat._isVerticalWall = false;
-            splat._wobbleAmp = 0f;
-            splat._lifetime = ModConfig.SplatDuration != null ? Mathf.Max(4f, ModConfig.SplatDuration.Value) : 30f;
-            splat._dripTimer = 999f;
-            splat._wispTimer = 999f;
-
-            Vector3 desired = Vector3.one * scale;
-            if (parent != null)
-            {
-                Vector3 pScale = parent.lossyScale;
-                desired = new Vector3(
-                    desired.x / Mathf.Max(0.05f, Mathf.Abs(pScale.x)),
-                    desired.y / Mathf.Max(0.05f, Mathf.Abs(pScale.y)),
-                    desired.z / Mathf.Max(0.05f, Mathf.Abs(pScale.z)));
-            }
-            splat._targetScale = desired;
-            go.transform.localScale = desired;
-            splat._settled = true;
-            splat.ApplyVisualCleanliness();
-
-            ActiveSplats.Add(splat);
-            return splat;
         }
 
         public static SplatEffect FindById(string id)
