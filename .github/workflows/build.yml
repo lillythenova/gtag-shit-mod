@@ -1,4 +1,4 @@
-name: Build mod
+name: Build GTag Shit Mod
 
 on:
   push:
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check out mod source
+      - name: Check out GTag Shit Mod source
         uses: actions/checkout@v4
 
       - name: Check out private game dependencies
@@ -41,20 +41,20 @@ jobs:
           unzip -q private-deps/game-deps.zip -d "$RUNNER_TEMP/gtag-game"
           echo "GORILLA_TAG_DIR=$RUNNER_TEMP/gtag-game" >> "$GITHUB_ENV"
 
-      - name: Build mod
+      - name: Build GTag Shit Mod assembly
         run: |
           chmod +x ./build.sh
           ./build.sh
 
-      - name: Upload DLL artifact
+      - name: Upload GTag Shit Mod DLL artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ShitBucketMod.dll
-          path: bin/Release/ShitBucketMod.dll
+          name: GTagShitMod.dll
+          path: bin/Release/GTagShitMod.dll
           if-no-files-found: error
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: bin/Release/ShitBucketMod.dll
+          files: bin/Release/GTagShitMod.dll
