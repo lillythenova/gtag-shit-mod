@@ -10,8 +10,8 @@ namespace ShitBucketMod
     /// - Toggle Placement Mode from the GUI, press P on desktop, or press B+Y together in VR.
     /// - Smooth spring-damped full bucket hologram (shell, rolled rim, wire handle, slurry & turds)
     ///   with a slowly rotating floor footprint reticle ring + smooth parabolic VR pointer beam!
-    /// - Pull Right Trigger OR press A (right primary button) to drop-spawn a bucket at the hologram!
-    /// - Pull Left Trigger to delete a highlighted bucket or undo the last placed bucket.
+    /// - Hold Right Trigger + A together to drop-spawn a bucket at the hologram!
+    /// - Hold Left Trigger + X together to delete a highlighted bucket or undo the last placed bucket.
     /// - Desktop: Q/E rotates, [/] scales, F9 places, Backspace undoes. (Right VR thumbstick is NEVER hijacked!)
     /// </summary>
     public class PlacementController : MonoBehaviour
@@ -170,7 +170,7 @@ namespace ShitBucketMod
                 }
 
                 beamEnd = HighlightedBucket.GrabCenter;
-                AimStatus = $"Aiming at {HighlightedBucket.Label} (Left Trigger / Backspace to delete)";
+                AimStatus = $"Aiming at {HighlightedBucket.Label} (Left Trigger + X / Backspace to delete)";
             }
             else if (hitSurface)
             {
@@ -215,7 +215,7 @@ namespace ShitBucketMod
                 }
 
                 beamEnd = _smoothedPos + _smoothedRot * (Vector3.up * (0.04f * _smoothedScale));
-                AimStatus = $"Ready ({hit.distance:F1}m) — Pull Right Trigger or A to place";
+                AimStatus = $"Ready ({hit.distance:F1}m) — Hold Right Trigger + A to place";
             }
             else
             {
@@ -298,12 +298,16 @@ namespace ShitBucketMod
 
             if (ControllerInputPoller.instance != null)
             {
-                // Accept Right Trigger OR Right A button to place so it ALWAYS feels natural on Quest / Index / Vive!
-                bool rPlace = ControllerInputPoller.instance.rightControllerIndexFloat > 0.50f
-                           || ControllerInputPoller.instance.rightControllerTriggerButton
-                           || ControllerInputPoller.instance.rightControllerPrimaryButton;
-                bool lDel = ControllerInputPoller.instance.leftControllerIndexFloat > 0.50f
-                         || ControllerInputPoller.instance.leftControllerTriggerButton;
+                // Require the matching trigger and face button together to avoid accidental actions.
+                bool rightTrigger = ControllerInputPoller.instance.rightControllerIndexFloat > 0.50f
+                                 || ControllerInputPoller.instance.rightControllerTriggerButton;
+                bool rightA = ControllerInputPoller.instance.rightControllerPrimaryButton;
+                bool rPlace = rightTrigger && rightA;
+
+                bool leftTrigger = ControllerInputPoller.instance.leftControllerIndexFloat > 0.50f
+                                || ControllerInputPoller.instance.leftControllerTriggerButton;
+                bool leftX = ControllerInputPoller.instance.leftControllerPrimaryButton;
+                bool lDel = leftTrigger && leftX;
 
                 if (rPlace && !_wasRightPlaceBtn) placePressed = true;
                 if (lDel && !_wasLeftDeleteBtn) deleteOrUndoPressed = true;
