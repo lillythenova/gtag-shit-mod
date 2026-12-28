@@ -45,7 +45,7 @@ done
   -noconfig \
   -langversion:latest \
   -unsafe+ \
-  -out:"$PROJECT_DIR/bin/Release/ShitBucketMod.dll" \
+  -out:"$PROJECT_DIR/bin/Release/GTagShitMod.dll" \
   -r:"$M/mscorlib.dll" \
   -r:"$M/netstandard.dll" \
   -r:"$M/System.dll" \
@@ -72,5 +72,5 @@ done
   "${RES_ARGS[@]}" \
   "$PROJECT_DIR"/*.cs
 
-cp -f "$PROJECT_DIR/bin/Release/ShitBucketMod.dll" "$P/ShitBucketMod.dll"
-echo "Built and installed (${#RES_ARGS[@]} embedded WAVs): $P/ShitBucketMod.dll"
+cp -f "$PROJECT_DIR/bin/Release/GTagShitMod.dll" "$P/GTagShitMod.dll"
+echo "Built and installed (${#RES_ARGS[@]} embedded WAVs): $P/GTagShitMod.dll"
