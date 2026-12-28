@@ -6,7 +6,8 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <Version>1.0.0</Version>
     <DebugType>portable</DebugType>
     <Optimize>true</Optimize>
     <DefaultItemExcludes>$(DefaultItemExcludes);ci/**</DefaultItemExcludes>

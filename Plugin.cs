@@ -1,10 +1,15 @@
 using System;
 using System.Collections;
+using System.Reflection;
 using BepInEx;
 using BepInEx.Logging;
 using UnityEngine;
 using Utilla;
 using Utilla.Attributes;
+
+[assembly: AssemblyVersion(ShitBucketMod.Plugin.PluginVersion + ".0")]
+[assembly: AssemblyFileVersion(ShitBucketMod.Plugin.PluginVersion + ".0")]
+[assembly: AssemblyInformationalVersion(ShitBucketMod.Plugin.PluginVersion)]
 
 namespace ShitBucketMod
 {
@@ -15,7 +20,7 @@ namespace ShitBucketMod
     {
         public const string PluginGuid = "com.lilly.gorillatag.shitbucket";
         public const string PluginName = "GTag Shit Mod";
-        public const string PluginVersion = "2.7.0";
+        public const string PluginVersion = "1.0.0";
 
         internal static ManualLogSource Log;
         internal static bool InModdedRoom;
