@@ -4,7 +4,7 @@ A BepInEx 5 mod for Gorilla Tag.
 
 ## Latest release
 
-**v1.0.1** — Renamed to GTag Shit Mod and updated VR bucket controls. Download `GTagShitMod.dll` from [Releases](../../releases).
+**v1.0** — GTag Shit Mod release with updated VR bucket controls. Download `GTagShitMod.dll` from [Releases](../../releases).
 
 ## Features
 
