@@ -14,7 +14,7 @@ namespace ShitBucketMod
     public class Plugin : BaseUnityPlugin
     {
         public const string PluginGuid = "com.lilly.gorillatag.shitbucket";
-        public const string PluginName = "Shit Bucket Mod";
+        public const string PluginName = "GTag Shit Mod";
         public const string PluginVersion = "2.7.0";
 
         internal static ManualLogSource Log;
@@ -85,7 +85,7 @@ namespace ShitBucketMod
             ModConfig.Bind(Config);
             SnowballBlockPatch.Apply();
 
-            _runtimeRoot = new GameObject("ShitBucketMod_Runtime");
+            _runtimeRoot = new GameObject("GTagShitMod_Runtime");
             DontDestroyOnLoad(_runtimeRoot);
             _runtimeRoot.AddComponent<FxPool>();
             _runtimeRoot.AddComponent<SoundBank>();
@@ -165,7 +165,7 @@ namespace ShitBucketMod
         private void OnJoinModded(string gamemode)
         {
             InModdedRoom = true;
-            Log.LogInfo($"Joined modded room ({gamemode}) - Shit Bucket Mod networking ready.");
+            Log.LogInfo($"Joined modded room ({gamemode}) - GTag Shit Mod networking ready.");
         }
 
         [ModdedGamemodeLeave]
