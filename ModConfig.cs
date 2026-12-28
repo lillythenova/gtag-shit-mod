@@ -37,7 +37,7 @@ namespace ShitBucketMod
 
         public static void Bind(ConfigFile config)
         {
-            ModEnabled = config.Bind("General", "ModEnabled", true, "Enable or disable the Shit Bucket mod.");
+            ModEnabled = config.Bind("General", "ModEnabled", true, "Enable or disable GTag Shit Mod.");
             AllowInAnyLobby = config.Bind("General", "AllowInAnyLobby", true, "Allow using the mod in any lobby (otherwise offline & Utilla modded lobbies only).");
             SyncOverPhoton = config.Bind("Multiplayer", "SyncOverPhoton", true, "Sync buckets, held shit, throws, stains, hand stains, and licks with other players who have this mod.");
             AutoSaveBuckets = config.Bind("Buckets", "AutoSaveBuckets", true, "Automatically save bucket placements whenever you place, move, or remove a bucket.");
