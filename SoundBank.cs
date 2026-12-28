@@ -22,14 +22,17 @@ namespace ShitBucketMod
 
     /// <summary>
     /// Loads REAL sound effects with zero external files required:
-    /// 1. Optional custom override files in BepInEx/plugins/ShitBucketMod_Sounds/ (if present)
-    /// 2. 20 real CC0 sound effects embedded directly inside ShitBucketMod.dll (instant synchronous WAV decode!)
+    /// 1. Optional custom override files in BepInEx/plugins/GTagShitMod_Sounds/ (if present)
+    /// 2. 20 real CC0 sound effects embedded directly inside GTagShitMod.dll (instant synchronous WAV decode!)
     /// 3. Fallback to Gorilla Tag built-in clips if needed.
     /// </summary>
     public class SoundBank : MonoBehaviour
     {
         public static SoundBank Instance { get; private set; }
-        public static string SoundsFolder => Path.Combine(Paths.PluginPath, "ShitBucketMod_Sounds");
+        public static string SoundsFolder => Path.Combine(Paths.PluginPath, "GTagShitMod_Sounds");
+        private static string LegacySoundsFolder => Path.Combine(Paths.PluginPath, "ShitBucketMod_Sounds");
+        private static bool HasCustomSoundsFolder => Directory.Exists(SoundsFolder) || Directory.Exists(LegacySoundsFolder);
+        private static string ActiveSoundsFolder => Directory.Exists(SoundsFolder) ? SoundsFolder : LegacySoundsFolder;
 
         private const string ResourcePrefix = "ShitBucketMod.Sounds.";
 
@@ -54,7 +57,7 @@ namespace ShitBucketMod
 
         private void Start()
         {
-            if (Directory.Exists(SoundsFolder))
+            if (HasCustomSoundsFolder)
             {
                 StartCoroutine(LoadCustomSoundsCoroutine());
             }
@@ -63,7 +66,7 @@ namespace ShitBucketMod
         public void RefreshAllSounds()
         {
             if (LoadedEmbeddedCount == 0) LoadEmbeddedWavResources();
-            if (Directory.Exists(SoundsFolder))
+            if (HasCustomSoundsFolder)
             {
                 StopCoroutine(nameof(LoadCustomSoundsCoroutine));
                 StartCoroutine(LoadCustomSoundsCoroutine());
@@ -151,9 +154,9 @@ namespace ShitBucketMod
         {
             ClearCustomClips();
 
-            if (Directory.Exists(SoundsFolder))
+            if (HasCustomSoundsFolder)
             {
-                string[] files = Directory.GetFiles(SoundsFolder);
+                string[] files = Directory.GetFiles(ActiveSoundsFolder);
                 for (int i = 0; i < files.Length; i++)
                 {
                     string file = files[i];
