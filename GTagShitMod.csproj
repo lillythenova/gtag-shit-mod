@@ -43,6 +43,8 @@
     <Reference Include="BepInEx"><HintPath>$(BepInExCoreDir)/BepInEx.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="0Harmony"><HintPath>$(BepInExCoreDir)/0Harmony.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="utilla"><HintPath>$(BepInExPluginsDir)/utilla.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="ComputerInterface" Condition="Exists('$(BepInExPluginsDir)/computer interface/ComputerInterface/ComputerInterface.BepInEx.dll')"><HintPath>$(BepInExPluginsDir)/computer interface/ComputerInterface/ComputerInterface.BepInEx.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="ComputerInterface" Condition="!Exists('$(BepInExPluginsDir)/computer interface/ComputerInterface/ComputerInterface.BepInEx.dll')"><HintPath>$(StubDir)/ComputerInterface.dll</HintPath><Private>false</Private></Reference>
 
     <Reference Include="Assembly-CSharp"><HintPath>$(ManagedDir)/Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="PhotonUnityNetworking"><HintPath>$(ManagedDir)/PhotonUnityNetworking.dll</HintPath><Private>false</Private></Reference>
@@ -74,6 +76,7 @@
     <Reference Include="PhotonUnityNetworking"><HintPath>$(StubDir)/PhotonUnityNetworking.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Unity.InputSystem"><HintPath>$(StubDir)/Unity.InputSystem.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Utilla"><HintPath>$(StubDir)/Utilla.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="ComputerInterface"><HintPath>$(StubDir)/ComputerInterface.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
   <ItemGroup>

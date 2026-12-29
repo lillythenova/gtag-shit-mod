@@ -32,6 +32,26 @@ CSC="$SDK_ROOT/$SDK_VER/Roslyn/bincore/csc.dll"
 
 mkdir -p "$PROJECT_DIR/bin/Release"
 
+# Optional ComputerInterface soft dependency: use installed DLL when present, otherwise compile pure signature stub
+CI_REF="$(find "$P" -maxdepth 4 -type f -name 'ComputerInterface.BepInEx.dll' 2>/dev/null | head -n 1 || true)"
+CI_TMP_STUB=""
+if [ -z "$CI_REF" ]; then
+  mkdir -p "$PROJECT_DIR/bin/Release/_stubs"
+  CI_TMP_STUB="$PROJECT_DIR/bin/Release/_stubs/ComputerInterface.dll"
+  "$DOTNET" "$CSC" \
+    -target:library \
+    -nostdlib+ \
+    -noconfig \
+    -langversion:latest \
+    -out:"$CI_TMP_STUB" \
+    -r:"$M/mscorlib.dll" \
+    -r:"$M/netstandard.dll" \
+    -r:"$M/System.dll" \
+    -r:"$M/System.Core.dll" \
+    "$PROJECT_DIR/ci/RefStubs/ComputerInterface.cs"
+  CI_REF="$CI_TMP_STUB"
+fi
+
 RES_ARGS=()
 for wav in "$PROJECT_DIR"/Resources/Sounds/*.wav; do
   [ -f "$wav" ] || continue
@@ -53,6 +73,7 @@ done
   -r:"$B/BepInEx.dll" \
   -r:"$B/0Harmony.dll" \
   -r:"$P/utilla.dll" \
+  -r:"$CI_REF" \
   -r:"$M/Assembly-CSharp.dll" \
   -r:"$M/PhotonUnityNetworking.dll" \
   -r:"$M/PhotonRealtime.dll" \
@@ -71,6 +92,10 @@ done
   -r:"$M/Unity.InputSystem.dll" \
   "${RES_ARGS[@]}" \
   "$PROJECT_DIR"/*.cs
+
+if [ -n "$CI_TMP_STUB" ]; then
+  rm -rf "$PROJECT_DIR/bin/Release/_stubs"
+fi
 
 cp -f "$PROJECT_DIR/bin/Release/GTagShitMod.dll" "$P/GTagShitMod.dll"
 echo "Built and installed (${#RES_ARGS[@]} embedded WAVs): $P/GTagShitMod.dll"

@@ -68,8 +68,9 @@ compile_stub "PhotonRealtime" "-r:$OUT_DIR/Photon3Unity3D.dll"
 compile_stub "PhotonUnityNetworking" "-r:$OUT_DIR/Photon3Unity3D.dll" "-r:$OUT_DIR/PhotonRealtime.dll"
 compile_stub "Unity.InputSystem"
 compile_stub "Utilla"
+compile_stub "ComputerInterface"
 compile_stub "Assembly-CSharp" \
   "-r:$UNITY_DIR/UnityEngine.CoreModule.dll" \
   "-r:$UNITY_DIR/UnityEngine.PhysicsModule.dll"
 
-echo "Built 6 CI reference stubs in $OUT_DIR"
+echo "Built 7 CI reference stubs in $OUT_DIR"

@@ -15,6 +15,7 @@ namespace ShitBucketMod
 {
     [ModdedGamemode]
     [BepInDependency("org.legoandmars.gorillatag.utilla", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("tonimacaroni.computerinterface", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
     public class Plugin : BaseUnityPlugin
     {
