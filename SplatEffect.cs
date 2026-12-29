@@ -76,6 +76,7 @@ namespace ShitBucketMod
         private Vector3 _targetScale;
         private Transform _attachedParent;
         private Transform _splat3DTransform;
+        private MeshRenderer _splat3DRenderer;
         private MeshRenderer _smearRenderer;
         private Vector3 _localNormal = Vector3.forward;
 
@@ -89,16 +90,18 @@ namespace ShitBucketMod
         private Vector3 _worldNormal;
         private bool _settled;
         private bool _isLocalHeadStain;
+        private bool _hasCustomTint;
+        private Color _customTintColor;
 
         // Gorilla Tag's UnityLayer.MirrorOnly (22): hidden from first-person VR eyes, still visible in mirrors!
         private const int LocalHeadMirrorOnlyLayer = 22;
 
-        public static SplatEffect SpawnOnWorld(Vector3 point, Vector3 normal, float scale = 1f, bool include3DChunk = true, string customId = null, bool playSound = true)
+        public static SplatEffect SpawnOnWorld(Vector3 point, Vector3 normal, float scale = 1f, bool include3DChunk = true, string customId = null, bool playSound = true, Color? tintColor = null)
         {
             Vector3 n = normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up;
 
-            // If another 3D poop pile already exists right at this spot, PILE ON TOP OF IT!
-            if (include3DChunk)
+            // If another matching 3D poop pile already exists right at this spot, PILE ON TOP OF IT!
+            if (include3DChunk && !tintColor.HasValue)
             {
                 SplatEffect existingPile = FindNearbyWorldPile(point, n, scale);
                 if (existingPile != null)
@@ -118,7 +121,8 @@ namespace ShitBucketMod
                 targetActorNumber: -1,
                 include3DChunk: include3DChunk,
                 customId: customId,
-                playSound: playSound);
+                playSound: playSound,
+                tintColor: tintColor);
         }
 
         public static SplatEffect SpawnOnPlayer(
@@ -129,16 +133,20 @@ namespace ShitBucketMod
             int targetActorNumber,
             float scale = 1f,
             string customId = null,
-            bool playSound = true)
+            bool playSound = true,
+            Color? tintColor = null)
         {
             Vector3 n = worldNormal.sqrMagnitude > 0.001f ? worldNormal.normalized : Vector3.forward;
 
             // Stack onto an existing nearby splat on the same player bone (up to 4 layers!)
-            SplatEffect existingOnBone = FindNearbyPlayerPile(rigBone, worldHitPoint);
-            if (existingOnBone != null)
+            if (!tintColor.HasValue)
             {
-                existingOnBone.AddToPile(worldHitPoint, scale * 0.65f, customId, playSound);
-                return existingOnBone;
+                SplatEffect existingOnBone = FindNearbyPlayerPile(rigBone, worldHitPoint);
+                if (existingOnBone != null)
+                {
+                    existingOnBone.AddToPile(worldHitPoint, scale * 0.65f, customId, playSound);
+                    return existingOnBone;
+                }
             }
 
             float zoneScaleMul;
@@ -161,7 +169,8 @@ namespace ShitBucketMod
                 targetActorNumber: targetActorNumber,
                 include3DChunk: true,
                 customId: customId,
-                playSound: playSound);
+                playSound: playSound,
+                tintColor: tintColor);
         }
 
         public static SplatEffect FindNearbyWorldPile(Vector3 worldPoint, Vector3 worldNormal, float incomingScale)
@@ -172,7 +181,7 @@ namespace ShitBucketMod
             for (int i = 0; i < ActiveSplats.Count; i++)
             {
                 SplatEffect s = ActiveSplats[i];
-                if (s == null || s.IsPlayerStain || s._splat3DTransform == null || s.Cleanliness >= 0.85f) continue;
+                if (s == null || s.IsPlayerStain || s._hasCustomTint || s._splat3DTransform == null || s.Cleanliness >= 0.85f) continue;
 
                 // Must be on roughly the same floor/slope/wall orientation
                 if (Vector3.Dot(s._worldNormal, worldNormal) < 0.55f) continue;
@@ -494,7 +503,8 @@ namespace ShitBucketMod
             int targetActorNumber,
             bool include3DChunk,
             string customId,
-            bool playSound)
+            bool playSound,
+            Color? tintColor = null)
         {
             ModAssets.EnsureInitialized();
 
@@ -514,6 +524,8 @@ namespace ShitBucketMod
 
             string id = string.IsNullOrEmpty(customId) ? Guid.NewGuid().ToString("N").Substring(0, 8) : customId;
             bool isPlayer = zone != PlayerStainZone.World;
+            bool hasTint = tintColor.HasValue;
+            Color tint = tintColor ?? Color.white;
 
             GameObject go = new GameObject(isPlayer ? $"Player3DSplat_{id}" : $"World3DSplat_{id}");
             go.transform.position = worldPos;
@@ -526,6 +538,7 @@ namespace ShitBucketMod
 
             Transform splat3DTf = null;
             Transform decalTf = null;
+            MeshRenderer splat3DMr = null;
             MeshRenderer smearMr = null;
 
             float sizeJitter = UnityEngine.Random.Range(0.92f, 1.12f);
@@ -542,10 +555,11 @@ namespace ShitBucketMod
                 if (isLocalHead) go.layer = LocalHeadMirrorOnlyLayer;
                 go.AddComponent<MeshFilter>().sharedMesh = ModAssets.Splat3DMesh;
                 MeshRenderer mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = ModAssets.ShitMainMat;
+                mr.sharedMaterial = hasTint ? ModAssets.TintableShitMat : ModAssets.ShitMainMat;
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 mr.receiveShadows = false;
                 splat3DTf = go.transform;
+                splat3DMr = mr;
             }
             else
             {
@@ -555,7 +569,7 @@ namespace ShitBucketMod
                 decalGo.transform.localScale = new Vector3(effScale, effScale, 1f);
                 decalGo.AddComponent<MeshFilter>().sharedMesh = ModAssets.WorldStainQuadMesh;
                 smearMr = decalGo.AddComponent<MeshRenderer>();
-                smearMr.sharedMaterial = ModAssets.StainDecalMat;
+                smearMr.sharedMaterial = hasTint ? ModAssets.TintableStainDecalMat : ModAssets.StainDecalMat;
                 smearMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 smearMr.receiveShadows = false;
                 decalTf = decalGo.transform;
@@ -568,9 +582,10 @@ namespace ShitBucketMod
                     chunk3D.transform.localScale = Vector3.one * effScale;
                     chunk3D.AddComponent<MeshFilter>().sharedMesh = ModAssets.Splat3DMesh;
                     MeshRenderer mr = chunk3D.AddComponent<MeshRenderer>();
-                    mr.sharedMaterial = ModAssets.ShitMainMat;
+                    mr.sharedMaterial = hasTint ? ModAssets.TintableShitMat : ModAssets.ShitMainMat;
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     splat3DTf = chunk3D.transform;
+                    splat3DMr = mr;
                 }
             }
 
@@ -579,12 +594,15 @@ namespace ShitBucketMod
             splat.Zone = zone;
             splat.TargetActorNumber = targetActorNumber;
             splat._isLocalHeadStain = isLocalHead;
+            splat._hasCustomTint = hasTint;
+            splat._customTintColor = new Color(tint.r, tint.g, tint.b, 1f);
             splat._baseScale = effScale;
             splat.PileCount = 1;
             splat.PileHeight = (include3DChunk ? 0.048f : 0.010f) * effScale;
             splat.PileRadius = 0.148f * effScale;
             splat._attachedParent = parent;
             splat._splat3DTransform = splat3DTf;
+            splat._splat3DRenderer = splat3DMr;
             splat._decalTransform = decalTf;
             splat._smearRenderer = smearMr;
             splat._worldNormal = worldNormal;
@@ -711,6 +729,14 @@ namespace ShitBucketMod
                 }
             }
 
+            if (_hasCustomTint && _splat3DRenderer != null)
+            {
+                SharedPropBlock.Clear();
+                SharedPropBlock.SetColor(ColorPropId, _customTintColor);
+                SharedPropBlock.SetColor(BaseColorPropId, _customTintColor);
+                _splat3DRenderer.SetPropertyBlock(SharedPropBlock);
+            }
+
             // On world surfaces: 3D base mound shrinks smoothly (0 -> 0.80), then smear decal fades (0 -> 1)
             if (_smearRenderer != null)
             {
@@ -735,7 +761,9 @@ namespace ShitBucketMod
                 }
 
                 float alpha = Mathf.Clamp01(1f - Cleanliness) * 0.94f;
-                Color c = new Color(0.26f, 0.135f, 0.045f, alpha);
+                Color c = _hasCustomTint
+                    ? new Color(_customTintColor.r * 0.85f, _customTintColor.g * 0.85f, _customTintColor.b * 0.85f, alpha)
+                    : new Color(0.26f, 0.135f, 0.045f, alpha);
                 SharedPropBlock.Clear();
                 SharedPropBlock.SetColor(ColorPropId, c);
                 SharedPropBlock.SetColor(BaseColorPropId, c);
@@ -764,7 +792,7 @@ namespace ShitBucketMod
                 if (_dripTimer <= 0f)
                 {
                     _dripTimer = UnityEngine.Random.Range(0.95f, 2.2f);
-                    FxPool.EmitDrip(transform.position, IsPlayerStain ? 0.60f : 0.80f);
+                    FxPool.EmitDrip(transform.position, IsPlayerStain ? 0.60f : 0.80f, _hasCustomTint ? (Color?)_customTintColor : null);
                 }
             }
 

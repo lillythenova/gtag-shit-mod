@@ -29,6 +29,7 @@ namespace ShitBucketMod
         private const byte OpPlaceBucket = 10;
         private const byte OpRemoveBucket = 11;
         private const byte OpClearBuckets = 12;
+        private const byte OpBucketFill = 13;
         private const byte OpHoldState = 20;
         private const byte OpHandStain = 21;
         private const byte OpThrowShit = 22;
@@ -370,6 +371,23 @@ namespace ShitBucketMod
             SendToPeers(new object[] { MagicHeader, OpClearBuckets }, reliable: true);
         }
 
+        public void BroadcastBucketFill(ShitBucket bucket, bool forceReliable, int specificActor = -1)
+        {
+            if (bucket == null || string.IsNullOrEmpty(bucket.BucketId) || !IsSafeModdedRoomReady()) return;
+            if (specificActor < 0 && _modPeers.Count == 0) return;
+
+            if (!forceReliable && specificActor < 0 && _sendTokens < StreamReserveTokens) return;
+            if (forceReliable && _sendTokens < 1f)
+            {
+                ShitBucket captured = bucket;
+                int target = specificActor;
+                EnqueueCapped(() => BroadcastBucketFill(captured, forceReliable: true, specificActor: target));
+                return;
+            }
+
+            SendToPeers(new object[] { MagicHeader, OpBucketFill, bucket.BucketId, bucket.FillLevel }, reliable: forceReliable, specificActor: specificActor);
+        }
+
         public void BroadcastHoldState(bool isLeft, bool isHolding, float scale, int specificActor = -1)
         {
             if (!IsSafeModdedRoomReady()) return;
@@ -541,7 +559,10 @@ namespace ShitBucketMod
                 for (int i = 0; i < buckets.Count; i++)
                 {
                     ShitBucket b = buckets[i];
-                    if (b != null) _syncQueue.Enqueue(() => BroadcastPlaceBucket(b, targetActor));
+                    if (b == null) continue;
+                    _syncQueue.Enqueue(() => BroadcastPlaceBucket(b, targetActor));
+                    if (b.FillLevel < 0.99f)
+                        _syncQueue.Enqueue(() => BroadcastBucketFill(b, forceReliable: true, specificActor: targetActor));
                 }
             }
 
@@ -619,6 +640,18 @@ namespace ShitBucketMod
                     {
                         if (BucketManager.Instance != null)
                             BucketManager.Instance.ClearAllBuckets(broadcast: false);
+                        break;
+                    }
+
+                    case OpBucketFill when data.Length >= 4:
+                    {
+                        string id = Convert.ToString(data[2]);
+                        float fill = Convert.ToSingle(data[3]);
+                        if (BucketManager.Instance != null && RigHelper.IsFinite(fill))
+                        {
+                            ShitBucket b = BucketManager.Instance.FindById(id);
+                            if (b != null) b.SetFillFromNetwork(fill);
+                        }
                         break;
                     }
 

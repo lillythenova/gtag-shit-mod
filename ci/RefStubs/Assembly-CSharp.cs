@@ -77,6 +77,7 @@ public class VRRig : MonoBehaviour
     public Transform leftHandTransform;
     public Transform rightHandTransform;
     public Transform bodyTransform;
+    public Color playerColor;
 
     public Vector3 GetMouthPosition() => default;
 }
@@ -116,4 +117,42 @@ public class SnowballGrabZone : MonoBehaviour
 {
     public int materialIndex;
     public bool CanLocalPlayerGrab => default;
+}
+
+public class GorillaGameManager : MonoBehaviour
+{
+    public static GorillaGameManager instance;
+}
+
+public class GorillaPaintbrawlManager : GorillaGameManager
+{
+    public bool OnBlueTeam(NetPlayer player) => default;
+    public bool OnRedTeam(NetPlayer player) => default;
+}
+
+public class PaintbrawlBalloons : MonoBehaviour
+{
+    public Color orangeColor;
+    public Color blueColor;
+    public Color defaultColor;
+}
+
+public class Slingshot : MonoBehaviour
+{
+    protected virtual void LateUpdateShared() { }
+}
+
+public class SlingshotProjectile : MonoBehaviour
+{
+    public GameObject surfaceImpactEffectPrefab;
+    public GameObject playerImpactEffectPrefab;
+    public Color defaultColor;
+    public Color orangeColor;
+    public Color blueColor;
+    public Renderer defaultBall;
+    public Renderer orangeBall;
+    public Renderer blueBall;
+
+    public void ApplyTeamModelAndColor(bool blueTeam, bool orangeTeam, bool shouldOverrideColor, Color overrideColor) { }
+    public void Deactivate() { }
 }

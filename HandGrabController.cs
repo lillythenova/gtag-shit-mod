@@ -233,14 +233,21 @@ namespace ShitBucketMod
 
                 if (bucket != null)
                 {
-                    ScoopShitIntoPalm(slot, handBone, bucket.BucketScale, bucket, scoopSource);
+                    if (bucket.TryScoop())
+                    {
+                        ScoopShitIntoPalm(slot, handBone, bucket.BucketScale, scoopSource);
+                    }
+                    else if (GorillaTagger.Instance != null)
+                    {
+                        GorillaTagger.Instance.StartVibration(slot.IsLeft, 0.12f, 0.04f);
+                    }
                 }
                 else
                 {
                     SplatEffect pile = SplatEffect.FindScoopablePileInRange(palmWorldPos, 0.24f);
                     if (pile != null && pile.TryScoopFromPile())
                     {
-                        ScoopShitIntoPalm(slot, handBone, 1.0f, null, scoopSource);
+                        ScoopShitIntoPalm(slot, handBone, 1.0f, scoopSource);
                     }
                 }
             }
@@ -254,11 +261,10 @@ namespace ShitBucketMod
             slot.PrevTrigger = triggerDown;
         }
 
-        private void ScoopShitIntoPalm(HandSlot slot, Transform handBone, float bucketScale, ShitBucket bucket, int grabSource)
+        private void ScoopShitIntoPalm(HandSlot slot, Transform handBone, float bucketScale, int grabSource)
         {
             ModAssets.EnsureInitialized();
             SnowballBlockPatch.ClearActiveSnowballInHand(slot.IsLeft);
-            if (bucket != null) bucket.OnScooped();
 
             float s = Mathf.Clamp(bucketScale, 0.72f, 1.40f);
             GameObject turd = new GameObject(slot.IsLeft ? "HeldShit_LeftFist" : "HeldShit_RightFist");

@@ -445,7 +445,8 @@ namespace ShitBucketMod
                     if (b == null) continue;
 
                     GUILayout.BeginHorizontal();
-                    GUILayout.Label(b.Label, _labelStyle);
+                    string fillTag = !b.HasShit ? " (empty)" : (b.IsFull ? "" : $" ({Mathf.RoundToInt(b.FillLevel * 100f)}%)");
+                    GUILayout.Label(b.Label + fillTag, _labelStyle);
                     GUILayout.FlexibleSpace();
                     if (GUILayout.Button("Move", _smallBtnStyle, GUILayout.Width(44f), GUILayout.Height(20f)))
                     {
@@ -505,6 +506,7 @@ namespace ShitBucketMod
 
             DrawDivider();
 
+            ModConfig.PaintbrawlShitMode.Value = DrawCheckRow("Paintbrawl shit mode", ModConfig.PaintbrawlShitMode.Value);
             ModConfig.SyncOverPhoton.Value = DrawCheckRow("Multiplayer sync", ModConfig.SyncOverPhoton.Value);
             ModConfig.AutoSaveBuckets.Value = DrawCheckRow("Auto-save buckets", ModConfig.AutoSaveBuckets.Value);
             ModConfig.StainsStayUntilLicked.Value = DrawCheckRow("Permanent stains", ModConfig.StainsStayUntilLicked.Value);

@@ -12,8 +12,11 @@ namespace ShitBucketMod
         public static Material BucketRimMat { get; private set; }
         public static Material ShitMainMat { get; private set; }
         public static Material ShitDarkMat { get; private set; }
+        public static Material TintableShitMat { get; private set; }
+        public static Material TintableChunkParticleMat { get; private set; }
         public static Material ShitChunkParticleMat { get; private set; }
         public static Material StainDecalMat { get; private set; }
+        public static Material TintableStainDecalMat { get; private set; }
         public static Material[] SmearWetMats { get; private set; }
         public static Material[] SmearMidMats { get; private set; }
         public static Material[] SmearDryMats { get; private set; }
@@ -60,6 +63,7 @@ namespace ShitBucketMod
                 && BucketShellMesh != null
                 && PlacementRingMesh != null
                 && ShitMainMat != null
+                && TintableShitMat != null
                 && LaserValidMat != null
                 && GhostValidMat != null
                 && HandShitCutoutMat != null)
@@ -76,6 +80,9 @@ namespace ShitBucketMod
             Texture2D shitDarkTex = Persist(CreateOrganicFecalTexture(256, 256, 307,
                 new Color(0.20f, 0.105f, 0.038f),
                 new Color(0.105f, 0.052f, 0.018f)));
+            Texture2D shitNeutralTex = Persist(CreateOrganicFecalTexture(256, 256, 521,
+                new Color(0.98f, 0.98f, 0.98f),
+                new Color(0.56f, 0.56f, 0.56f)));
 
             Texture2D stainTex = Persist(CreateRealisticStainTexture(256));
             Texture2D handCutoutTex = Persist(CreateHandShitCutoutTexture(256));
@@ -87,9 +94,12 @@ namespace ShitBucketMod
 
             ShitMainMat = Persist(CreateSurfaceMaterial(Color.white, shitMainTex));
             ShitDarkMat = Persist(CreateSurfaceMaterial(Color.white, shitDarkTex));
+            TintableShitMat = Persist(CreateSurfaceMaterial(Color.white, shitNeutralTex));
+            TintableChunkParticleMat = Persist(CreateParticleMaterial(shitNeutralTex));
             ShitChunkParticleMat = Persist(CreateSurfaceMaterial(new Color(0.25f, 0.13f, 0.045f), shitDarkTex));
 
             StainDecalMat = Persist(CreateStainMaterial(new Color(0.26f, 0.135f, 0.045f, 0.94f), stainTex));
+            TintableStainDecalMat = Persist(CreateStainMaterial(Color.white, stainTex));
             SmearWetMats = new[]
             {
                 Persist(CreateSmearBrushMat(Persist(CreateSmearBrushTexture(144, tier: 0, seed: 0.0f)))),

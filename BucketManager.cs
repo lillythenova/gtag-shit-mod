@@ -219,21 +219,32 @@ namespace ShitBucketMod
 
         public ShitBucket FindNearestBucketInRange(Vector3 handPos, float extraGrabRadius)
         {
-            ShitBucket nearest = null;
-            float bestDistSq = float.MaxValue;
+            ShitBucket nearestNonEmpty = null;
+            float bestNonEmptyDistSq = float.MaxValue;
+            ShitBucket nearestEmpty = null;
+            float bestEmptyDistSq = float.MaxValue;
+
             for (int i = 0; i < Buckets.Count; i++)
             {
                 ShitBucket b = Buckets[i];
                 if (b == null || !b.gameObject.activeInHierarchy) continue;
                 if (!b.IsHandInGrabRange(handPos, extraGrabRadius)) continue;
                 float dSq = (handPos - b.GrabCenter).sqrMagnitude;
-                if (dSq < bestDistSq)
+                if (b.HasShit)
                 {
-                    bestDistSq = dSq;
-                    nearest = b;
+                    if (dSq < bestNonEmptyDistSq)
+                    {
+                        bestNonEmptyDistSq = dSq;
+                        nearestNonEmpty = b;
+                    }
+                }
+                else if (dSq < bestEmptyDistSq)
+                {
+                    bestEmptyDistSq = dSq;
+                    nearestEmpty = b;
                 }
             }
-            return nearest;
+            return nearestNonEmpty != null ? nearestNonEmpty : nearestEmpty;
         }
 
         public ShitBucket FindBucketHitByRay(Vector3 rayOrigin, Vector3 rayDir, float maxDist)

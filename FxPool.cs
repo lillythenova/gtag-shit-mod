@@ -16,6 +16,7 @@ namespace ShitBucketMod
         private int _audioCursor;
 
         private ParticleSystem _splatterChunksPs;
+        private ParticleSystem _coloredChunksPs;
         private ParticleSystem _dripsPs;
         private ParticleSystem _lickSplashPs;
         private ParticleSystem _odorWispPs;
@@ -58,6 +59,15 @@ namespace ShitBucketMod
             var splatSize = _splatterChunksPs.sizeOverLifetime;
             splatSize.enabled = true;
             splatSize.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0.25f));
+
+            // 1b. Shared 3D Mesh Color-Matched Shit Chunks (for Paintbrawl Shit Mode)
+            _coloredChunksPs = CreateSharedSystem("Pool_3DColoredShitChunks", 96, useMesh: true, ModAssets.SplatterChunkMesh, ModAssets.TintableChunkParticleMat);
+            var colMain = _coloredChunksPs.main;
+            colMain.gravityModifier = 1.15f;
+            colMain.startRotation3D = true;
+            var colSize = _coloredChunksPs.sizeOverLifetime;
+            colSize.enabled = true;
+            colSize.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0.25f));
 
             // 2. Shared 3D Falling Wet Drips (from walls, player faces, and dirty hands)
             _dripsPs = CreateSharedSystem("Pool_3DWetDrips", 48, useMesh: true, ModAssets.SplatterChunkMesh, ModAssets.ShitChunkParticleMat);
@@ -127,7 +137,7 @@ namespace ShitBucketMod
             return ps;
         }
 
-        public static void EmitSplatterBurst(Vector3 pos, Vector3 normal, int count, float speedScale = 1f)
+        public static void EmitSplatterBurst(Vector3 pos, Vector3 normal, int count, float speedScale = 1f, Color? overrideColor = null)
         {
             if (Instance == null) return;
             Instance.EnsureParticleSystems();
@@ -135,6 +145,9 @@ namespace ShitBucketMod
             Vector3 n = normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up;
             Vector3 t1 = Vector3.Cross(n, Mathf.Abs(n.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
             Vector3 t2 = Vector3.Cross(n, t1);
+
+            ParticleSystem targetPs = overrideColor.HasValue ? Instance._coloredChunksPs : Instance._splatterChunksPs;
+            Color baseCol = overrideColor ?? Color.white;
 
             int clamped = Mathf.Clamp(count, 2, 18);
             for (int i = 0; i < clamped; i++)
@@ -150,30 +163,51 @@ namespace ShitBucketMod
                 Instance._emitParams.velocity = vel;
                 Instance._emitParams.startSize = Random.Range(0.45f, 1.35f);
                 Instance._emitParams.startLifetime = Random.Range(0.28f, 0.65f);
-                Instance._emitParams.startColor = Color.Lerp(
-                    new Color(0.26f, 0.14f, 0.05f, 1f),
-                    new Color(0.16f, 0.08f, 0.025f, 1f),
-                    Random.value);
+                if (overrideColor.HasValue)
+                {
+                    float shade = Random.Range(0.68f, 1.05f);
+                    Instance._emitParams.startColor = new Color(
+                        Mathf.Clamp01(baseCol.r * shade),
+                        Mathf.Clamp01(baseCol.g * shade),
+                        Mathf.Clamp01(baseCol.b * shade),
+                        1f);
+                }
+                else
+                {
+                    Instance._emitParams.startColor = Color.Lerp(
+                        new Color(0.26f, 0.14f, 0.05f, 1f),
+                        new Color(0.16f, 0.08f, 0.025f, 1f),
+                        Random.value);
+                }
                 Instance._emitParams.rotation3D = new Vector3(Random.Range(0f, 360f), Random.Range(0f, 360f), Random.Range(0f, 360f));
                 Instance._emitParams.angularVelocity3D = Random.insideUnitSphere * 420f;
-                Instance._splatterChunksPs.Emit(Instance._emitParams, 1);
+                targetPs.Emit(Instance._emitParams, 1);
             }
         }
 
-        public static void EmitDrip(Vector3 pos, float sizeMul = 1f)
+        public static void EmitDrip(Vector3 pos, float sizeMul = 1f, Color? overrideColor = null)
         {
             if (Instance == null) return;
             Instance.EnsureParticleSystems();
 
+            ParticleSystem targetPs = overrideColor.HasValue ? Instance._coloredChunksPs : Instance._dripsPs;
             Instance._emitParams.ResetPosition();
             Instance._emitParams.position = pos + Random.insideUnitSphere * 0.025f;
             Instance._emitParams.velocity = new Vector3(Random.Range(-0.08f, 0.08f), -Random.Range(0.15f, 0.45f), Random.Range(-0.08f, 0.08f));
             Instance._emitParams.startSize = Random.Range(0.32f, 0.62f) * sizeMul;
             Instance._emitParams.startLifetime = Random.Range(0.35f, 0.72f);
-            Instance._emitParams.startColor = new Color(0.22f, 0.115f, 0.04f, 1f);
+            if (overrideColor.HasValue)
+            {
+                Color c = overrideColor.Value;
+                Instance._emitParams.startColor = new Color(c.r * 0.85f, c.g * 0.85f, c.b * 0.85f, 1f);
+            }
+            else
+            {
+                Instance._emitParams.startColor = new Color(0.22f, 0.115f, 0.04f, 1f);
+            }
             Instance._emitParams.rotation3D = Vector3.zero;
             Instance._emitParams.angularVelocity3D = Random.insideUnitSphere * 120f;
-            Instance._dripsPs.Emit(Instance._emitParams, 1);
+            targetPs.Emit(Instance._emitParams, 1);
         }
 
         public static void EmitLickSplash(Vector3 pos, Vector3 normal)

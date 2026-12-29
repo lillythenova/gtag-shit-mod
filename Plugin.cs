@@ -72,6 +72,7 @@ namespace ShitBucketMod
             Log = Logger;
             ModConfig.Bind(Config);
             SnowballBlockPatch.Apply();
+            PaintbrawlShitPatch.Apply();
 
             _runtimeRoot = new GameObject("GTagShitMod_Runtime");
             DontDestroyOnLoad(_runtimeRoot);

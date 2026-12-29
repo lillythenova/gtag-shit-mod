@@ -34,6 +34,7 @@ namespace ShitBucketMod
         public static ConfigEntry<float> DefaultBucketScale;
         public static ConfigEntry<float> SoundVolume;
         public static ConfigEntry<GrabInputMode> GrabButton;
+        public static ConfigEntry<bool> PaintbrawlShitMode;
 
         public static void Bind(ConfigFile config)
         {
@@ -60,6 +61,7 @@ namespace ShitBucketMod
             DefaultBucketScale = config.Bind("Buckets", "DefaultBucketScale", 1.0f, "Default scale for newly placed buckets.");
             SoundVolume = config.Bind("Audio", "SoundVolume", 0.85f, "Master SFX volume (0 to 1).");
             GrabButton = config.Bind("Interaction", "GrabButton", GrabInputMode.Grip, "VR button used to scoop and hold shit (Grip, Trigger, or Either).");
+            PaintbrawlShitMode = config.Bind("Paintbrawl", "PaintbrawlShitMode", false, "Client-side: replace Paintbrawl paintballs and paint splashes with color-matched shit.");
         }
     }
 }
