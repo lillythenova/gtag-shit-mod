@@ -20,7 +20,7 @@ namespace ShitBucketMod
     {
         public const string PluginGuid = "com.lilly.gorillatag.shitbucket";
         public const string PluginName = "GTag Shit Mod";
-        public const string PluginVersion = "1.0.0";
+        public const string PluginVersion = "1.0.1";
 
         internal static ManualLogSource Log;
         internal static bool InModdedRoom;
