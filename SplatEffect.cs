@@ -92,11 +92,12 @@ namespace ShitBucketMod
         private bool _isLocalHeadStain;
         private bool _hasCustomTint;
         private Color _customTintColor;
+        private bool _forcedAutoExpire;
 
         // Gorilla Tag's UnityLayer.MirrorOnly (22): hidden from first-person VR eyes, still visible in mirrors!
         private const int LocalHeadMirrorOnlyLayer = 22;
 
-        public static SplatEffect SpawnOnWorld(Vector3 point, Vector3 normal, float scale = 1f, bool include3DChunk = true, string customId = null, bool playSound = true, Color? tintColor = null)
+        public static SplatEffect SpawnOnWorld(Vector3 point, Vector3 normal, float scale = 1f, bool include3DChunk = true, string customId = null, bool playSound = true, Color? tintColor = null, float forcedLifetime = -1f)
         {
             Vector3 n = normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up;
 
@@ -122,7 +123,8 @@ namespace ShitBucketMod
                 include3DChunk: include3DChunk,
                 customId: customId,
                 playSound: playSound,
-                tintColor: tintColor);
+                tintColor: tintColor,
+                forcedLifetime: forcedLifetime);
         }
 
         public static SplatEffect SpawnOnPlayer(
@@ -134,7 +136,8 @@ namespace ShitBucketMod
             float scale = 1f,
             string customId = null,
             bool playSound = true,
-            Color? tintColor = null)
+            Color? tintColor = null,
+            float forcedLifetime = -1f)
         {
             Vector3 n = worldNormal.sqrMagnitude > 0.001f ? worldNormal.normalized : Vector3.forward;
 
@@ -170,7 +173,8 @@ namespace ShitBucketMod
                 include3DChunk: true,
                 customId: customId,
                 playSound: playSound,
-                tintColor: tintColor);
+                tintColor: tintColor,
+                forcedLifetime: forcedLifetime);
         }
 
         public static SplatEffect FindNearbyWorldPile(Vector3 worldPoint, Vector3 worldNormal, float incomingScale)
@@ -504,7 +508,8 @@ namespace ShitBucketMod
             bool include3DChunk,
             string customId,
             bool playSound,
-            Color? tintColor = null)
+            Color? tintColor = null,
+            float forcedLifetime = -1f)
         {
             ModAssets.EnsureInitialized();
 
@@ -609,7 +614,10 @@ namespace ShitBucketMod
             splat._localNormal = parent != null ? parent.InverseTransformDirection(worldNormal).normalized : worldNormal;
             splat._isVerticalWall = !isPlayer && Mathf.Abs(worldNormal.y) < 0.45f;
             splat._wobbleAmp = include3DChunk ? 0.26f : 0.10f;
-            splat._lifetime = ModConfig.SplatDuration != null ? Mathf.Max(4f, ModConfig.SplatDuration.Value) : 30f;
+            splat._forcedAutoExpire = forcedLifetime > 0f;
+            splat._lifetime = forcedLifetime > 0f
+                ? forcedLifetime
+                : (ModConfig.SplatDuration != null ? Mathf.Max(4f, ModConfig.SplatDuration.Value) : 30f);
             splat._dripTimer = UnityEngine.Random.Range(0.3f, 1.0f);
             splat._wispTimer = UnityEngine.Random.Range(0.9f, 2.0f);
 
@@ -806,7 +814,7 @@ namespace ShitBucketMod
                 }
             }
 
-            bool stayUntilLicked = ModConfig.StainsStayUntilLicked == null || ModConfig.StainsStayUntilLicked.Value;
+            bool stayUntilLicked = !_forcedAutoExpire && (ModConfig.StainsStayUntilLicked == null || ModConfig.StainsStayUntilLicked.Value);
             if (!stayUntilLicked && _age > _lifetime - 0.6f)
             {
                 float shrink = Mathf.Clamp01((_lifetime - _age) / 0.6f);

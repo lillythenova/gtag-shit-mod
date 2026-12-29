@@ -144,6 +144,7 @@ public class Slingshot : MonoBehaviour
 
 public class SlingshotProjectile : MonoBehaviour
 {
+    public NetPlayer projectileOwner;
     public GameObject surfaceImpactEffectPrefab;
     public GameObject playerImpactEffectPrefab;
     public Color defaultColor;
