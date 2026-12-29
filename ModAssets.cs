@@ -14,6 +14,7 @@ namespace ShitBucketMod
         public static Material ShitDarkMat { get; private set; }
         public static Material TintableShitMat { get; private set; }
         public static Material TintableChunkParticleMat { get; private set; }
+        private static readonly System.Collections.Generic.Dictionary<int, Material> TintedShitMatCache = new System.Collections.Generic.Dictionary<int, Material>();
         public static Material ShitChunkParticleMat { get; private set; }
         public static Material StainDecalMat { get; private set; }
         public static Material TintableStainDecalMat { get; private set; }
@@ -81,8 +82,8 @@ namespace ShitBucketMod
                 new Color(0.20f, 0.105f, 0.038f),
                 new Color(0.105f, 0.052f, 0.018f)));
             Texture2D shitNeutralTex = Persist(CreateOrganicFecalTexture(256, 256, 521,
-                new Color(0.98f, 0.98f, 0.98f),
-                new Color(0.56f, 0.56f, 0.56f)));
+                new Color(1.00f, 1.00f, 1.00f),
+                new Color(0.65f, 0.65f, 0.65f)));
 
             Texture2D stainTex = Persist(CreateRealisticStainTexture(256));
             Texture2D handCutoutTex = Persist(CreateHandShitCutoutTexture(256));
@@ -163,6 +164,32 @@ namespace ShitBucketMod
         {
             if (obj != null) obj.hideFlags = HideFlags.HideAndDontSave;
             return obj;
+        }
+
+        /// <summary>
+        /// Returns a cached GorillaTag/UberShader shit material tinted directly on the Material (_BaseColor & _Color)
+        /// so SRP Batcher NEVER ignores the paint color! Quantized to 6-bit RGB so a full Paintbrawl room caches <= ~10 mats.
+        /// </summary>
+        public static Material GetTintedShitMaterial(Color color)
+        {
+            EnsureInitialized();
+            int rq = Mathf.Clamp(Mathf.RoundToInt(color.r * 63f), 0, 63);
+            int gq = Mathf.Clamp(Mathf.RoundToInt(color.g * 63f), 0, 63);
+            int bq = Mathf.Clamp(Mathf.RoundToInt(color.b * 63f), 0, 63);
+            int key = (rq << 12) | (gq << 6) | bq;
+
+            if (TintedShitMatCache.TryGetValue(key, out Material cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Color c = new Color(Mathf.Clamp01(color.r), Mathf.Clamp01(color.g), Mathf.Clamp01(color.b), 1f);
+            Material mat = Persist(new Material(TintableShitMat));
+            mat.color = c;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
+            TintedShitMatCache[key] = mat;
+            return mat;
         }
 
         private static Texture2D CreateSolidWhiteTexture()

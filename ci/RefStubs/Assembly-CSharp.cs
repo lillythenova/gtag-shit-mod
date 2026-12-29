@@ -153,6 +153,7 @@ public class SlingshotProjectile : MonoBehaviour
     public Renderer defaultBall;
     public Renderer orangeBall;
     public Renderer blueBall;
+    public bool IsLaunched => default;
 
     public void ApplyTeamModelAndColor(bool blueTeam, bool orangeTeam, bool shouldOverrideColor, Color overrideColor) { }
     public void Deactivate() { }

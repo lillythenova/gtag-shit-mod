@@ -76,7 +76,6 @@ namespace ShitBucketMod
         private Vector3 _targetScale;
         private Transform _attachedParent;
         private Transform _splat3DTransform;
-        private MeshRenderer _splat3DRenderer;
         private MeshRenderer _smearRenderer;
         private Vector3 _localNormal = Vector3.forward;
 
@@ -543,7 +542,6 @@ namespace ShitBucketMod
 
             Transform splat3DTf = null;
             Transform decalTf = null;
-            MeshRenderer splat3DMr = null;
             MeshRenderer smearMr = null;
 
             float sizeJitter = UnityEngine.Random.Range(0.92f, 1.12f);
@@ -560,11 +558,10 @@ namespace ShitBucketMod
                 if (isLocalHead) go.layer = LocalHeadMirrorOnlyLayer;
                 go.AddComponent<MeshFilter>().sharedMesh = ModAssets.Splat3DMesh;
                 MeshRenderer mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = hasTint ? ModAssets.TintableShitMat : ModAssets.ShitMainMat;
+                mr.sharedMaterial = hasTint ? ModAssets.GetTintedShitMaterial(tint) : ModAssets.ShitMainMat;
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 mr.receiveShadows = false;
                 splat3DTf = go.transform;
-                splat3DMr = mr;
             }
             else
             {
@@ -587,10 +584,9 @@ namespace ShitBucketMod
                     chunk3D.transform.localScale = Vector3.one * effScale;
                     chunk3D.AddComponent<MeshFilter>().sharedMesh = ModAssets.Splat3DMesh;
                     MeshRenderer mr = chunk3D.AddComponent<MeshRenderer>();
-                    mr.sharedMaterial = hasTint ? ModAssets.TintableShitMat : ModAssets.ShitMainMat;
+                    mr.sharedMaterial = hasTint ? ModAssets.GetTintedShitMaterial(tint) : ModAssets.ShitMainMat;
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     splat3DTf = chunk3D.transform;
-                    splat3DMr = mr;
                 }
             }
 
@@ -607,7 +603,6 @@ namespace ShitBucketMod
             splat.PileRadius = 0.148f * effScale;
             splat._attachedParent = parent;
             splat._splat3DTransform = splat3DTf;
-            splat._splat3DRenderer = splat3DMr;
             splat._decalTransform = decalTf;
             splat._smearRenderer = smearMr;
             splat._worldNormal = worldNormal;
@@ -735,14 +730,6 @@ namespace ShitBucketMod
                         lt.localScale = _pileLumps[i].BaseScale * Mathf.Lerp(0.35f, 1f, lumpT);
                     }
                 }
-            }
-
-            if (_hasCustomTint && _splat3DRenderer != null)
-            {
-                SharedPropBlock.Clear();
-                SharedPropBlock.SetColor(ColorPropId, _customTintColor);
-                SharedPropBlock.SetColor(BaseColorPropId, _customTintColor);
-                _splat3DRenderer.SetPropertyBlock(SharedPropBlock);
             }
 
             // On world surfaces: 3D base mound shrinks smoothly (0 -> 0.80), then smear decal fades (0 -> 1)
