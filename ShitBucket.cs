@@ -12,8 +12,8 @@ namespace ShitBucketMod
         public bool HasShit => FillLevel > 0.01f;
         public bool IsFull => FillLevel >= 0.999f;
 
-        private const float FillPerScoop = 1f / 6f;
-        private const float RefillRatePerSecond = 0.30f;
+        private const float FillPerScoop = 1f / 20f;
+        private const float RefillRatePerSecond = 0.25f;
         private const float MinSlurryY = 0.055f;
         private const float MaxSlurryY = 0.375f;
 

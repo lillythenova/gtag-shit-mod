@@ -737,11 +737,11 @@ namespace ShitBucketMod
         {
             Mesh mesh = new Mesh { name = "ShitBucketShell" };
             int ringVerts = segments + 1;
-            int vertCount = ringVerts * 2 + ringVerts * 2 + (segments + 2);
+            int vertCount = ringVerts * 2 + ringVerts * 2 + (segments + 2) * 2;
             Vector3[] verts = new Vector3[vertCount];
             Vector2[] uvs = new Vector2[vertCount];
             Color[] colors = new Color[vertCount];
-            int[] tris = new int[segments * 6 * 2 + segments * 3];
+            int[] tris = new int[segments * 6 * 2 + segments * 3 * 2];
 
             int vi = 0;
             int ti = 0;
@@ -817,6 +817,29 @@ namespace ShitBucketMod
                 tris[ti++] = centerIdx;
                 tris[ti++] = botRingStart + i;
                 tris[ti++] = botRingStart + i + 1;
+            }
+
+            // Upward-facing (+Y) inner metal bottom floor at y=0.02 so empty buckets have a solid watertight bottom!
+            int innerCenterIdx = vi;
+            verts[vi] = new Vector3(0f, 0.02f, 0f);
+            uvs[vi] = new Vector2(0.5f, 0.5f);
+            colors[vi] = new Color(0.24f, 0.22f, 0.20f, 1f);
+            vi++;
+            int innerBotRingStart = vi;
+            float innerFloorR = inBot + 0.002f;
+            for (int i = 0; i <= segments; i++)
+            {
+                float ang = (float)i / segments * Mathf.PI * 2f;
+                verts[vi] = new Vector3(Mathf.Cos(ang) * innerFloorR, 0.02f, Mathf.Sin(ang) * innerFloorR);
+                uvs[vi] = new Vector2(0.5f + 0.5f * Mathf.Cos(ang), 0.5f + 0.5f * Mathf.Sin(ang));
+                colors[vi] = new Color(0.30f, 0.28f, 0.25f, 1f);
+                vi++;
+            }
+            for (int i = 0; i < segments; i++)
+            {
+                tris[ti++] = innerCenterIdx;
+                tris[ti++] = innerBotRingStart + i + 1;
+                tris[ti++] = innerBotRingStart + i;
             }
 
             mesh.vertices = verts;
