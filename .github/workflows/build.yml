@@ -41,6 +41,13 @@ jobs:
           unzip -q private-deps/game-deps.zip -d "$RUNNER_TEMP/gtag-game"
           echo "GORILLA_TAG_DIR=$RUNNER_TEMP/gtag-game" >> "$GITHUB_ENV"
 
+      - name: Inspect ComputerInterface files in dependency archive
+        run: |
+          echo "=== ZIP entries matching ComputerInterface ==="
+          unzip -Z1 private-deps/game-deps.zip | grep -i "computerinterface" || true
+          echo "=== Extracted matching files ==="
+          find "$RUNNER_TEMP/gtag-game" -type f -iname "*computerinterface*" -print
+
       - name: Build GTag Shit Mod assembly
         run: |
           chmod +x ./build.sh
