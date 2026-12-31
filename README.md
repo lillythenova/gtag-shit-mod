@@ -52,6 +52,3 @@ GORILLA_TAG_DIR="/path/to/Gorilla Tag" ./build.sh
 
 The script writes the compiled DLL to `bin/Release/GTagShitMod.dll` and copies it into the game's BepInEx plugins folder.
 
-## License
-
-MIT. See [LICENSE](LICENSE).
