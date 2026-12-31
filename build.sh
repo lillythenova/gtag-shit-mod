@@ -32,10 +32,23 @@ CSC="$SDK_ROOT/$SDK_VER/Roslyn/bincore/csc.dll"
 
 mkdir -p "$PROJECT_DIR/bin/Release"
 
-# Optional ComputerInterface soft dependency: use installed DLL when present, otherwise compile pure signature stub
-CI_REF="$(find "$P" -maxdepth 4 -type f -name 'ComputerInterface.BepInEx.dll' 2>/dev/null | head -n 1 || true)"
+# Prefer the same real ComputerInterface assembly used by the local .csproj.
+# The dependency archive contains two copies; choose the explicit canonical path first.
+CI_REF=""
+for candidate in \
+  "$P/computer interface/ComputerInterface/ComputerInterface.BepInEx.dll" \
+  "$P/ComputerInterface/ComputerInterface.BepInEx.dll"; do
+  if [ -f "$candidate" ]; then
+    CI_REF="$candidate"
+    break
+  fi
+done
+
 CI_TMP_STUB=""
-if [ -z "$CI_REF" ]; then
+if [ -n "$CI_REF" ]; then
+  echo "Using real ComputerInterface reference: $CI_REF"
+else
+  echo "WARNING: ComputerInterface.BepInEx.dll not found; using CI reference stub." >&2
   mkdir -p "$PROJECT_DIR/bin/Release/_stubs"
   CI_TMP_STUB="$PROJECT_DIR/bin/Release/_stubs/ComputerInterface.dll"
   "$DOTNET" "$CSC" \
