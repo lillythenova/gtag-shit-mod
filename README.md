@@ -6,7 +6,7 @@
 
 ## Latest release
 
-**v1.0.1** — Emptying buckets with stand-in refill and client-sided color-matched Paintbrawl shit mode. Download `GTagShitMod.dll` from [Releases](../../releases).
+**v1.0.1** — Emptying buckets with stand-in refill and client-sided Paintbrawl shit mode.
 
 ## Features
 
